@@ -7,11 +7,15 @@
 /* --- Scene: the 3D perspective container --------------------------------- */
 
 .scene {
-  /* Default card size — parent can override via className */
-  width: clamp(72px, 22vw, 112px);
+  /* Default card size — sized so four cards fit a narrow portrait viewport.
+     May shrink within a row; internals scale with the card via cqw units. */
+  width: clamp(54px, 18vw, 100px);
   aspect-ratio: 5 / 7;
   perspective: 900px;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  /* Establish a query container so the face/back scale to the card's width. */
+  container-type: inline-size;
   /* Soft drop shadow onto the felt. NOTE: filters/opacity must live here on
      the perspective wrapper, never on .card — a filter on the preserve-3d
      element flattens its 3D space and defeats backface-visibility. */
@@ -95,7 +99,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(5px, 1.8vw, 9px);
+  padding: 7cqw;
 
   /* The front was placed in the "back" position by the backface-hidden trick.
      Since .card starts at rotateY(0) showing the BACK, we must pre-rotate
@@ -133,15 +137,15 @@
 .indexRank {
   font-family: var(--font-body);
   font-weight: var(--w-semibold);
-  font-size: var(--t-card-index);
+  font-size: 30cqw;
   line-height: 1;
   /* Tight tabular-style numeral alignment */
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .indexSuit {
-  font-size: calc(var(--t-card-index) * 0.62);
+  font-size: 18cqw;
   line-height: 1;
   display: block;
 }
@@ -152,8 +156,8 @@
   transform: rotate(180deg);
   /* Ensure it sits at the bottom-right corner */
   position: absolute;
-  bottom: clamp(5px, 1.8vw, 9px);
-  right: clamp(5px, 1.8vw, 9px);
+  bottom: 7cqw;
+  right: 7cqw;
 }
 
 /* --- Centre pip ---------------------------------------------------------- */
@@ -166,7 +170,7 @@
 }
 
 .centrePip {
-  font-size: clamp(2rem, 9vw, 3.25rem);
+  font-size: 46cqw;
   line-height: 1;
   /* Slight ink texture via text-shadow */
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
@@ -185,7 +189,7 @@
   justify-content: center;
   gap: 0.1em;
 
-  width: clamp(44px, 13vw, 62px);
+  width: 56cqw;
   aspect-ratio: 3 / 4;
   border-radius: 50%;
   border: 1.5px solid currentColor;
@@ -199,13 +203,13 @@
 .courtLetter {
   font-family: var(--font-display);
   font-weight: var(--w-regular);
-  font-size: clamp(1.35rem, 5.5vw, 2rem);
+  font-size: 30cqw;
   line-height: 1;
   letter-spacing: 0.02em;
 }
 
 .courtSuit {
-  font-size: clamp(0.85rem, 3vw, 1.1rem);
+  font-size: 16cqw;
   line-height: 1;
   opacity: 0.9;
 }
@@ -230,7 +234,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(6px, 2vw, 10px);
+  padding: 9cqw;
 }
 
 /* The brass outer border frame */
@@ -246,7 +250,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(5px, 1.6vw, 8px);
+  padding: 7cqw;
   background-image:
     repeating-conic-gradient(
       from 0deg at 50% 50%,
@@ -285,7 +289,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: clamp(44px, 13vw, 64px);
+  width: 60cqw;
   aspect-ratio: 1;
 }
 
@@ -293,7 +297,7 @@
 .monogramText {
   font-family: var(--font-display);
   font-weight: var(--w-regular);
-  font-size: clamp(0.9rem, 3.5vw, 1.25rem);
+  font-size: 22cqw;
   letter-spacing: 0.12em;
   color: var(--brass);
   text-shadow:

@@ -22,11 +22,12 @@
   flex-direction: row;
   align-items: flex-end;
   justify-content: center;
-  gap: clamp(var(--space-2), 2.5vw, var(--space-4));
-  /* Prevent overflow on very narrow viewports */
+  gap: clamp(var(--space-1), 2vw, var(--space-3));
+  /* Never overflow: cards may shrink, and the row is clipped as a last resort */
   flex-wrap: nowrap;
   width: 100%;
   max-width: 420px;
+  min-width: 0;
 }
 
 /* --- Individual slot ---------------------------------------------------- */
@@ -35,14 +36,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
-  /*
-   * Deal-in state is applied via .dealIn — we keep transform/opacity here
-   * so the transition has a defined start state.
-   */
+  min-width: 0;
+  /* A defined start state so the deal-in transition has somewhere to come from */
   transform: translateY(0) scale(1);
   opacity: 1;
-  /* Only animate newly-dealt slots */
 }
 
 /*
@@ -64,85 +61,7 @@
   }
 }
 
-/* The active slot (pending guess) gets a quiet brass shimmer on its card */
+/* The active slot (pending guess) — the card itself carries the highlight */
 .slotActive {
-  /* No layout change — the card itself carries the highlight state */
-}
-
-/* --- Stage indicator dots ------------------------------------------------ */
-
-.stageDot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--ivory-faint);
-  transition: background var(--dur-ui) var(--ease-out),
-              transform var(--dur-ui) var(--ease-out);
-  flex-shrink: 0;
-}
-
-.dotRevealed {
-  background: var(--ivory-soft);
-}
-
-.dotActive {
-  background: var(--brass);
-  transform: scale(1.4);
-  box-shadow: 0 0 5px var(--brass-glow);
-}
-
-/* --- Deck stub ----------------------------------------------------------- */
-/*
- * Three stacked card-back silhouettes, slightly offset, to suggest
- * the remaining deck ("the bus") sits just off to the side.
- */
-
-.deckStub {
-  position: relative;
-  /* Matches the card's default scene width */
-  width: clamp(72px, 22vw, 112px);
-  aspect-ratio: 5 / 7;
-  flex-shrink: 0;
-  /* Push it gently into the background so the active card is focal */
-  opacity: 0.55;
-  align-self: flex-end;
-  /* Offset from the main row — no gap, just natural row spacing */
-  margin-left: clamp(var(--space-1), 1vw, var(--space-2));
-}
-
-/* Shared card-stub layer */
-.deckLayer1,
-.deckLayer2,
-.deckLayer3 {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-card);
-  background-color: var(--mahogany);
-  border: 1px solid var(--brass-dim);
-}
-
-/* Bottom layer — furthest back */
-.deckLayer3 {
-  transform: translate(-4px, -4px);
-  opacity: 0.4;
-}
-
-/* Middle layer */
-.deckLayer2 {
-  transform: translate(-2px, -2px);
-  opacity: 0.65;
-}
-
-/* Top layer — closest to the viewer */
-.deckLayer1 {
-  transform: translate(0, 0);
-  opacity: 1;
-  /* A faint brass crosshatch on the topmost stub face */
-  background-image:
-    repeating-conic-gradient(
-      from 0deg at 50% 50%,
-      rgba(201, 162, 75, 0.05) 0deg,
-      rgba(0, 0, 0, 0.04) 2.5deg,
-      rgba(201, 162, 75, 0.05) 5deg
-    );
+  /* No layout change */
 }

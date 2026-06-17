@@ -99,27 +99,9 @@ export function CardTable({
                 faceUp={isFaceUp}
                 state={cardState}
               />
-              {/* Stage indicator dot below each slot */}
-              <div
-                className={[
-                  styles.stageDot,
-                  i < revealed.length ? styles.dotRevealed : '',
-                  isActive ? styles.dotActive : '',
-                ].filter(Boolean).join(' ')}
-                aria-hidden="true"
-              />
             </div>
           );
         })}
-
-        {/* Deck stub — sits just off the active slot to suggest remaining cards */}
-        {!turnComplete && (
-          <div className={styles.deckStub} aria-hidden="true">
-            <div className={styles.deckLayer3} />
-            <div className={styles.deckLayer2} />
-            <div className={styles.deckLayer1} />
-          </div>
-        )}
       </div>
     </div>
   );
