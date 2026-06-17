@@ -1,0 +1,80 @@
+/* =========================================================================
+   Ride the Bus — Design Tokens (single source of truth)
+   A late-night back-room card table: worn felt, a brass rail, aged ivory.
+   Every colour and type decision in the app derives from this file.
+   ========================================================================= */
+
+:root {
+  /* --- Materials: 6 named surfaces + 2 working shades -------------------- */
+  --felt:        #1f3b2e; /* table surface */
+  --felt-deep:   #142a20; /* vignette, recesses, shadow pooling */
+  --mahogany:    #2a1812; /* frame backing, app background behind the felt */
+  --brass:       #c9a24b; /* burnished gold — the rail and primary accent */
+  --brass-dim:   #8a6e33; /* the shadowed, engraved side of brass */
+  --ivory:       #ece3cd; /* aged card face, primary light text */
+  --crimson:     #9e2b25; /* red suits + the DRINK verdict */
+  --ink:         #211913; /* pips and text printed on ivory */
+
+  /* Derived translucents (kept here so screens don't invent their own) */
+  --ivory-soft:   rgba(236, 227, 205, 0.72); /* secondary text on felt */
+  --ivory-faint:  rgba(236, 227, 205, 0.38); /* tertiary / disabled */
+  --brass-glow:   rgba(201, 162, 75, 0.35);  /* focus + lamp light */
+  --shadow-cast:  rgba(10, 18, 13, 0.55);    /* card shadow on felt */
+  --hairline:     rgba(201, 162, 75, 0.22);  /* quiet brass dividers */
+
+  /* --- Type -------------------------------------------------------------- */
+  /* Display: antique letterpress, used large only. Body/utility: Spectral. */
+  --font-display: 'IM Fell English SC', 'Hoefler Text', Georgia, serif;
+  --font-body:    'Spectral', 'Hoefler Text', Georgia, serif;
+
+  /* Type scale (mobile-first, legible at arm's length) */
+  --t-verdict: clamp(3.75rem, 22vw, 6rem); /* DRINK / WIN takeover */
+  --t-display: clamp(1.75rem, 8vw, 2.5rem); /* stage names, screen titles */
+  --t-card-index: clamp(1.5rem, 7vw, 2rem); /* A K Q J 10 on the card */
+  --t-lead:    1.25rem;   /* the question / prompt body */
+  --t-body:    1.0625rem; /* prose, names */
+  --t-label:   0.8125rem; /* tracked uppercase utility labels */
+  --t-fine:    0.6875rem; /* fine print, stage counter */
+
+  --w-regular: 400;
+  --w-medium:  500;
+  --w-semibold: 600;
+  --tracking-label: 0.18em; /* uppercase utility tracking */
+  --tracking-wide:  0.06em;
+
+  /* --- Space & form ------------------------------------------------------ */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-rail: 22px;
+
+  --tap-min: 56px; /* thumb target floor */
+
+  /* --- Motion (deliberate; reduced-motion overrides below) --------------- */
+  --ease-deal: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out:  cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-flip:  640ms;
+  --dur-deal:  420ms;
+  --dur-ui:    180ms;
+
+  /* --- Safe areas (the notch / Dynamic Island + home indicator) --------- */
+  --safe-top:    env(safe-area-inset-top, 0px);
+  --safe-right:  env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left:   env(safe-area-inset-left, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-flip: 1ms;
+    --dur-deal: 1ms;
+    --dur-ui: 1ms;
+  }
+}
