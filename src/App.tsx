@@ -1,8 +1,45 @@
-// Placeholder shell — replaced during integration (wave 2).
+import { useReducer, useState } from 'react';
+import { gameReducer, initialState } from './game';
+import { RosterScreen } from './screens/RosterScreen';
+import { GameScreen } from './screens/GameScreen';
+import { VerdictOverlay } from './screens/VerdictOverlay';
+import { RulesSheet } from './screens/RulesSheet';
+
+/**
+ * Orchestration shell. Holds the single source of game state and routes the
+ * right screen by phase. The brass rail is a fixed, non-interactive frame that
+ * sits over every screen — the table's edge, always present.
+ */
 export function App() {
+  const [state, dispatch] = useReducer(gameReducer, initialState);
+  const [rulesOpen, setRulesOpen] = useState(false);
+
+  const openRules = () => setRulesOpen(true);
+  const closeRules = () => setRulesOpen(false);
+  const quit = () => dispatch({ type: 'RESET' });
+
   return (
-    <div className="table">
-      <p className="display">Ride the Bus</p>
-    </div>
+    <>
+      {state.phase === 'roster' && (
+        <RosterScreen state={state} dispatch={dispatch} onOpenRules={openRules} />
+      )}
+
+      {(state.phase === 'handoff' || state.phase === 'playing') && (
+        <GameScreen
+          state={state}
+          dispatch={dispatch}
+          onOpenRules={openRules}
+          onQuit={quit}
+        />
+      )}
+
+      {(state.phase === 'busted' || state.phase === 'cleared') && (
+        <VerdictOverlay state={state} dispatch={dispatch} />
+      )}
+
+      {rulesOpen && <RulesSheet onClose={closeRules} />}
+
+      <div className="frame" aria-hidden="true" />
+    </>
   );
 }

@@ -1,0 +1,307 @@
+/* =========================================================================
+   Card.module.css — the visual signature of Ride the Bus
+   Late-night back-room aesthetic: aged ivory faces, brass engraved back.
+   All colours come exclusively from tokens.css custom properties.
+   ========================================================================= */
+
+/* --- Scene: the 3D perspective container --------------------------------- */
+
+.scene {
+  /* Default card size — parent can override via className */
+  width: clamp(72px, 22vw, 112px);
+  aspect-ratio: 5 / 7;
+  perspective: 900px;
+  flex-shrink: 0;
+  /* Soft drop shadow onto the felt. NOTE: filters/opacity must live here on
+     the perspective wrapper, never on .card — a filter on the preserve-3d
+     element flattens its 3D space and defeats backface-visibility. */
+  filter: drop-shadow(0 6px 16px var(--shadow-cast));
+}
+
+/* --- Card inner: the flipping plane -------------------------------------- */
+
+.card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  /* Back is the "resting" state; rotating -180deg reveals the front */
+  transform: rotateY(0deg);
+  transition: transform var(--dur-flip) var(--ease-deal);
+  border-radius: var(--radius-card);
+  will-change: transform;
+}
+
+.cardFaceUp {
+  transform: rotateY(-180deg);
+}
+
+/* --- State modifiers (applied to the .scene wrapper, not .card) ---------- */
+
+.dimmed {
+  opacity: 0.42;
+  filter: drop-shadow(0 4px 8px var(--shadow-cast)) brightness(0.72);
+}
+
+.highlight {
+  filter:
+    drop-shadow(0 6px 16px var(--shadow-cast))
+    drop-shadow(0 0 10px var(--brass-glow));
+}
+
+/* --- Shared face rules --------------------------------------------------- */
+
+.face,
+.back {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+/* =========================================================================
+   CARD FRONT — aged ivory with paper grain
+   ========================================================================= */
+
+.front {
+  background-color: var(--ivory);
+  /*
+   * Paper grain: two layers
+   *   1. A very faint diagonal repeating-conic that simulates paper fibre
+   *   2. A soft radial centre-glow to lift the middle off the "edges"
+   * No external images.
+   */
+  background-image:
+    radial-gradient(
+      ellipse 85% 90% at 50% 48%,
+      rgba(255, 251, 240, 0.50) 0%,
+      rgba(236, 227, 205, 0.00) 100%
+    ),
+    repeating-conic-gradient(
+      from 17deg at 50% 50%,
+      rgba(0, 0, 0, 0.018) 0deg,
+      rgba(255, 255, 255, 0.028) 1.2deg,
+      rgba(0, 0, 0, 0.012) 2.4deg
+    );
+  background-blend-mode: normal, multiply;
+
+  /* A quiet ruled border inside the card */
+  box-shadow:
+    inset 0 0 0 1.5px rgba(33, 25, 19, 0.10),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.55);
+
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(5px, 1.8vw, 9px);
+
+  /* The front was placed in the "back" position by the backface-hidden trick.
+     Since .card starts at rotateY(0) showing the BACK, we must pre-rotate
+     the front face so it's "behind" — rotateY(180deg). The camera then sees
+     it when .cardFaceUp applies rotateY(-180deg) to .card. */
+  transform: rotateY(180deg);
+}
+
+.facePlaceholder {
+  background-color: var(--ivory);
+  opacity: 0.35;
+}
+
+/* --- Colour variants */
+.red {
+  color: var(--crimson);
+}
+
+.black {
+  color: var(--ink);
+}
+
+/* --- Corner index -------------------------------------------------------- */
+
+.index {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  gap: 0.05em;
+  width: max-content;
+  /* Align to top-left; bottom-right version is rotated */
+}
+
+.indexRank {
+  font-family: var(--font-body);
+  font-weight: var(--w-semibold);
+  font-size: var(--t-card-index);
+  line-height: 1;
+  /* Tight tabular-style numeral alignment */
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.indexSuit {
+  font-size: calc(var(--t-card-index) * 0.62);
+  line-height: 1;
+  display: block;
+}
+
+/* Bottom-right index: self-aligned to bottom-right, rotated 180° */
+.indexBottom {
+  align-self: flex-end;
+  transform: rotate(180deg);
+  /* Ensure it sits at the bottom-right corner */
+  position: absolute;
+  bottom: clamp(5px, 1.8vw, 9px);
+  right: clamp(5px, 1.8vw, 9px);
+}
+
+/* --- Centre pip ---------------------------------------------------------- */
+
+.centre {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.centrePip {
+  font-size: clamp(2rem, 9vw, 3.25rem);
+  line-height: 1;
+  /* Slight ink texture via text-shadow */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+/* --- Court card monogram (J / Q / K) ------------------------------------- */
+/*
+ * A restrained design: large letter + suit glyph in a thin oval ring,
+ * slightly engraved. No illustrated figures.
+ */
+
+.courtMonogram {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1em;
+
+  width: clamp(44px, 13vw, 62px);
+  aspect-ratio: 3 / 4;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  /* A subtle inset gives the "engraved ring" feel */
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.15),
+    0 1px 0 rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.courtLetter {
+  font-family: var(--font-display);
+  font-weight: var(--w-regular);
+  font-size: clamp(1.35rem, 5.5vw, 2rem);
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.courtSuit {
+  font-size: clamp(0.85rem, 3vw, 1.1rem);
+  line-height: 1;
+  opacity: 0.9;
+}
+
+/* =========================================================================
+   CARD BACK — brass engraving on deep mahogany/felt
+   ========================================================================= */
+
+.back {
+  background-color: var(--mahogany);
+  /*
+   * The backing: a quiet radial that pools slightly lighter in the centre
+   * (lamp-lit table effect), fading to deep mahogany at the edges.
+   */
+  background-image:
+    radial-gradient(
+      ellipse 80% 80% at 50% 48%,
+      rgba(42, 28, 20, 0.0) 0%,
+      rgba(20, 14, 10, 0.55) 100%
+    );
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(6px, 2vw, 10px);
+}
+
+/* The brass outer border frame */
+.backPanel {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--radius-card) - 3px);
+  border: 1.5px solid var(--brass-dim);
+  /* A second, lighter inner hairline for the engraved-bevel effect */
+  box-shadow:
+    inset 0 0 0 1px rgba(201, 162, 75, 0.18),
+    0 0 0 0.5px var(--brass-dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(5px, 1.6vw, 8px);
+  background-image:
+    repeating-conic-gradient(
+      from 0deg at 50% 50%,
+      rgba(201, 162, 75, 0.028) 0deg,
+      rgba(0, 0, 0, 0.018) 2deg,
+      rgba(201, 162, 75, 0.028) 4deg
+    );
+}
+
+/* Inner border — thinner, slightly brighter brass */
+.backBorder {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--radius-card) - 7px);
+  border: 1px solid var(--brass);
+  box-shadow:
+    inset 0 0 0 1px rgba(138, 110, 51, 0.30);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The innermost panel — slightly recessed */
+.backInner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+/* --- House monogram composition ----------------------------------------- */
+
+.monogram {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(44px, 13vw, 64px);
+  aspect-ratio: 1;
+}
+
+/* Central "RB" text — the house monogram */
+.monogramText {
+  font-family: var(--font-display);
+  font-weight: var(--w-regular);
+  font-size: clamp(0.9rem, 3.5vw, 1.25rem);
+  letter-spacing: 0.12em;
+  color: var(--brass);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.60),
+    0 -1px 0 rgba(201, 162, 75, 0.20);
+  line-height: 1;
+  /* Engraved look: a slight inset via text-shadow */
+  position: relative;
+  z-index: 1;
+}
+

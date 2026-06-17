@@ -1,0 +1,90 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pips {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  border: 1.5px solid var(--brass-dim);
+  background: var(--felt-deep);
+  transition: background var(--dur-ui), border-color var(--dur-ui);
+}
+
+/* Between pips connector */
+.pip::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--space-2);
+  height: 1.5px;
+  background: var(--hairline);
+}
+
+.pip:last-child::after {
+  display: none;
+}
+
+/* Cleared pip */
+.pipCleared {
+  background: var(--brass-dim);
+  border-color: var(--brass);
+}
+
+/* Current (active) pip */
+.pipCurrent {
+  background: var(--brass);
+  border-color: var(--brass);
+  box-shadow: 0 0 8px var(--brass-glow);
+}
+
+/* Failed pip */
+.pipFailed {
+  background: var(--crimson);
+  border-color: #6b1c18;
+}
+
+/* Pip label text */
+.pipLabel {
+  font-family: var(--font-body);
+  font-size: var(--t-fine);
+  font-weight: var(--w-semibold);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-align: center;
+  color: var(--ivory-faint);
+}
+
+.pipCleared .pipLabel,
+.pipCurrent .pipLabel {
+  color: var(--ink);
+}
+
+.pipFailed .pipLabel {
+  color: var(--ivory);
+}
+
+/* Counter line beneath pips */
+.counter {
+  font-family: var(--font-body);
+  font-size: var(--t-fine);
+  font-weight: var(--w-regular);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ivory-soft);
+}

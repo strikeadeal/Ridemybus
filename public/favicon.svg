@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Deep mahogany rounded-square field -->
+  <rect width="512" height="512" rx="80" ry="80" fill="#2a1812"/>
+
+  <!-- Felt inset panel -->
+  <rect x="32" y="32" width="448" height="448" rx="60" ry="60" fill="#1f3b2e"/>
+
+  <!-- Brass outer border/rail -->
+  <rect x="32" y="32" width="448" height="448" rx="60" ry="60"
+        fill="none" stroke="#c9a24b" stroke-width="8"/>
+
+  <!-- Brass inner border rule -->
+  <rect x="52" y="52" width="408" height="408" rx="48" ry="48"
+        fill="none" stroke="#c9a24b" stroke-width="2.5" stroke-dasharray="0"/>
+
+  <!-- Decorative corner flourishes (brass) — top-left -->
+  <path d="M 76 76 Q 96 76 96 96" fill="none" stroke="#c9a24b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 76 76 Q 76 96 96 96" fill="none" stroke="#c9a24b" stroke-width="2" stroke-linecap="round"/>
+  <!-- top-right -->
+  <path d="M 436 76 Q 416 76 416 96" fill="none" stroke="#c9a24b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 436 76 Q 436 96 416 96" fill="none" stroke="#c9a24b" stroke-width="2" stroke-linecap="round"/>
+  <!-- bottom-left -->
+  <path d="M 76 436 Q 96 436 96 416" fill="none" stroke="#c9a24b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 76 436 Q 76 416 96 416" fill="none" stroke="#c9a24b" stroke-width="2" stroke-linecap="round"/>
+  <!-- bottom-right -->
+  <path d="M 436 436 Q 416 436 416 416" fill="none" stroke="#c9a24b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 436 436 Q 436 416 416 416" fill="none" stroke="#c9a24b" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Center emblem group -->
+  <!-- Spade (top-left quadrant) -->
+  <g transform="translate(176, 176)">
+    <path d="M 0 -26 C -6 -20, -22 -10, -22 2 C -22 12, -14 18, -6 16 C -10 22, -14 26, -18 28 L 18 28 C 14 26, 10 22, 6 16 C 14 18, 22 12, 22 2 C 22 -10, 6 -20, 0 -26 Z"
+          fill="#c9a24b"/>
+  </g>
+  <!-- Heart (top-right quadrant) -->
+  <g transform="translate(336, 176)">
+    <path d="M 0 22 C -4 16, -22 4, -22 -8 C -22 -18, -14 -26, -4 -22 C -2 -24, 0 -26, 0 -26 C 0 -26, 2 -24, 4 -22 C 14 -26, 22 -18, 22 -8 C 22 4, 4 16, 0 22 Z"
+          fill="#9e2b25"/>
+  </g>
+  <!-- Club (bottom-left quadrant) -->
+  <g transform="translate(176, 336)">
+    <circle cx="-9" cy="0" r="11" fill="#c9a24b"/>
+    <circle cx="9" cy="0" r="11" fill="#c9a24b"/>
+    <circle cx="0" cy="-14" r="11" fill="#c9a24b"/>
+    <rect x="-5" y="-2" width="10" height="20" fill="#c9a24b"/>
+    <rect x="-12" y="14" width="24" height="5" rx="2" fill="#c9a24b"/>
+  </g>
+  <!-- Diamond (bottom-right quadrant) -->
+  <g transform="translate(336, 336)">
+    <path d="M 0 -26 L 20 0 L 0 26 L -20 0 Z"
+          fill="#9e2b25"/>
+  </g>
+
+  <!-- Center ornamental circle -->
+  <circle cx="256" cy="256" r="30" fill="#2a1812" stroke="#c9a24b" stroke-width="3"/>
+  <!-- Center "R" monogram for Ride -->
+  <text x="256" y="266"
+        font-family="Georgia, serif"
+        font-size="28"
+        font-weight="700"
+        text-anchor="middle"
+        fill="#c9a24b"
+        letter-spacing="0">R</text>
+</svg>
