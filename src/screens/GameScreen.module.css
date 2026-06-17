@@ -1,5 +1,7 @@
 .root {
-  min-height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
   /* Worn felt: a pool of lamplight over deep green with fine procedural grain. */
   background-color: var(--felt);
   background-image:
@@ -24,7 +26,8 @@
 
 /* ---- HANDOFF phase ---- */
 .handoffRoot {
-  min-height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   background: var(--mahogany);
   display: flex;
   flex-direction: column;
@@ -131,6 +134,7 @@
 /* Card table area */
 .tableArea {
   flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
