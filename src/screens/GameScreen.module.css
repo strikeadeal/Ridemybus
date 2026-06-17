@@ -1,5 +1,5 @@
 .root {
-  min-height: 100dvh;
+  min-height: 100%;
   /* Worn felt: a pool of lamplight over deep green with fine procedural grain. */
   background-color: var(--felt);
   background-image:
@@ -24,7 +24,7 @@
 
 /* ---- HANDOFF phase ---- */
 .handoffRoot {
-  min-height: 100dvh;
+  min-height: 100%;
   background: var(--mahogany);
   display: flex;
   flex-direction: column;
