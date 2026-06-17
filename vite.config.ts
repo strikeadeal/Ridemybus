@@ -3,6 +3,9 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
+  // Served from a GitHub Pages project subpath: strikeadeal.github.io/Ridemybus/
+  // Change this (and the manifest start_url/scope below) if the host path differs.
+  base: '/Ridemybus/',
   plugins: [
     react(),
     VitePWA({
@@ -28,29 +31,30 @@ export default defineConfig({
         orientation: 'portrait',
         theme_color: '#2a1812',
         background_color: '#2a1812',
-        start_url: '/',
-        scope: '/',
+        start_url: '/Ridemybus/',
+        scope: '/Ridemybus/',
+        // Relative srcs resolve against the manifest's location (the base path).
         icons: [
           {
-            src: '/pwa-192x192.png',
+            src: 'pwa-192x192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/pwa-384x384.png',
+            src: 'pwa-384x384.png',
             sizes: '384x384',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/pwa-512x512.png',
+            src: 'pwa-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/maskable-512x512.png',
+            src: 'maskable-512x512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
