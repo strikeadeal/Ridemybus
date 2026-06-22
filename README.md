@@ -2,7 +2,7 @@
 
 A single-device, pass-the-phone drinking game for a late-night card table —
 built as an installable iPhone PWA. Add the players, hand the phone around, and
-ride the bus through four stages. Miss one and you drink.
+play all three phases: deal your hand, build the pyramid, ride the bus.
 
 Full-screen and standalone once added to the Home Screen, offline after first
 load, and legible at arm's length in low light.
@@ -30,11 +30,17 @@ static host.
    chrome, respects the notch / Dynamic Island and the home indicator, and
    works offline.
 
-## How a turn works
+## How a round works
 
-One player at a time. The phone shows a hand-off card first so the next player
-never sees the last result. Each turn deals a **fresh, shuffled 52-card deck**
-and runs four stages:
+One shared, shuffled 52-card deck per round, dealt across three phases. The
+phone shows a hand-off card between players so nobody sees the next person's
+deal.
+
+### Phase One — Deal your hand
+
+Each player takes the phone and answers four stages in turn. Every card dealt
+stays in their hand — four cards each. A right call lets you **give** that many
+drinks; a wrong call means you **drink** them — but you keep the card either way.
 
 1. **Red or Black** — call the colour of the first card before it's flipped.
 2. **Higher or Lower** — is the next card higher or lower than the first?
@@ -42,16 +48,28 @@ and runs four stages:
    two, or outside them?
 4. **Pick the Suit** — name the suit of the fourth card.
 
-Miss any stage and the screen tells you to **drink**, then passes the phone.
-Clear all four and you've ridden the bus.
+### Phase Two — Build the pyramid
+
+The dealer builds a pyramid of face-down cards — five across the base, then
+four, three, two, one. Rows are worth one drink at the base up to five at the
+apex. Cards are flipped bottom-to-top; anyone holding a matching rank may lay it
+down to hand out that row's drinks to whoever they choose. Save cards for a
+higher row if you dare — the most cards left at the end loses.
+
+### Phase Three — Ride the bus
+
+Whoever holds the most cards rides the bus (ties break on the highest card,
+then the next-highest). The dealer flips ten cards: a Jack costs the rider one
+drink, a Queen two, a King three, an Ace four; number cards are safe.
 
 ### House rules (stated, so there's no argument)
 
-- Standard 52-card deck, no jokers. **Ace is high**, 2 is low.
+- Standard 52-card deck, no jokers. **Ace is high**, 2 is low. One deck per round.
 - **Higher or Lower — same rank is a drink.**
 - **Inside or Outside — landing on either card is a drink. Inside means
   strictly between.**
-- The deck is reshuffled at the start of every player's turn.
+- Every player keeps the four cards dealt to them in Phase One.
+- **Open table** — in Phase Two all hands are shown on the shared screen.
 
 ## Design tokens
 
@@ -101,8 +119,8 @@ client-side.
 src/
   styles/      tokens.css (source of truth) + global shell
   game/        pure deck / rules / reducer + Vitest tests
-  components/  Card, CardTable (the signature), StageTrack, Choice
-  screens/     Roster, Game, VerdictOverlay, RulesSheet
+  components/  Card, CardTable (the signature), StageTrack, Choice, Pyramid, Hand
+  screens/     Roster, Game, Pyramid, Bus, GameOver, RulesSheet
   App.tsx      routes screens by game phase; renders the brass rail
 scripts/
   generate-icons.mjs   regenerates PWA/iOS icons + splash from the source SVG

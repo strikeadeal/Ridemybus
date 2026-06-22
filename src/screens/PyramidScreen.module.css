@@ -1,0 +1,296 @@
+/* =========================================================================
+   PyramidScreen.module.css — Phase Two: The Pyramid
+   Felt surface, all hands open. Apex at top, base at bottom.
+   ========================================================================= */
+
+.root {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  /* Worn felt — same recipe as GameScreen */
+  background-color: var(--felt);
+  background-image:
+    radial-gradient(120% 72% at 50% 30%,
+      rgba(43, 74, 58, 0.95) 0%,
+      var(--felt) 44%,
+      var(--felt-deep) 100%),
+    repeating-conic-gradient(
+      from 0deg at 50% 50%,
+      rgba(0, 0, 0, 0.018) 0deg,
+      rgba(255, 255, 255, 0.012) 1.5deg,
+      rgba(0, 0, 0, 0.018) 3deg);
+  background-blend-mode: normal, overlay;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding-top: calc(var(--safe-top) + var(--space-4));
+  padding-bottom: calc(var(--safe-bottom) + var(--space-5));
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+  gap: var(--space-4);
+  overscroll-behavior: contain;
+}
+
+/* Phase eyebrow */
+.eyebrow {
+  display: flex;
+  justify-content: center;
+}
+
+.eyebrowText {
+  font-family: var(--font-body);
+  font-size: var(--t-label);
+  font-weight: var(--w-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--brass-dim);
+  margin: 0;
+}
+
+/* Pyramid area — centred */
+.pyramidArea {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+/* Action area — flip / result interaction */
+.actionArea {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.flipZone,
+.flippedZone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.flipHint,
+.matchHint,
+.noMatch {
+  font-family: var(--font-body);
+  font-size: var(--t-body);
+  color: var(--ivory-soft);
+  text-align: center;
+  margin: 0;
+}
+
+.noMatch {
+  color: var(--ivory-faint);
+  font-style: italic;
+}
+
+.announce {
+  font-family: var(--font-body);
+  font-size: var(--t-body);
+  font-weight: var(--w-semibold);
+  color: var(--brass);
+  text-align: center;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: rgba(201, 162, 75, 0.08);
+}
+
+/* Primary action button — ivory/brass */
+.primaryBtn {
+  min-height: var(--tap-min);
+  width: 100%;
+  max-width: 320px;
+  padding: 0 var(--space-5);
+  font-family: var(--font-body);
+  font-size: var(--t-lead);
+  font-weight: var(--w-semibold);
+  color: var(--ink);
+  background: var(--ivory);
+  border: 2px solid var(--brass);
+  border-radius: var(--radius-control);
+  box-shadow: 0 2px 0 var(--brass-dim), 0 4px 12px var(--shadow-cast);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);
+}
+
+.primaryBtn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--brass-dim);
+}
+
+.primaryBtn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--brass-glow), 0 2px 0 var(--brass-dim);
+}
+
+/* All hands (open table) */
+.handsArea {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.handsLabel {
+  font-family: var(--font-body);
+  font-size: var(--t-label);
+  font-weight: var(--w-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ivory-faint);
+  margin: 0;
+}
+
+.handsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Target picker overlay */
+.targetBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(10, 18, 13, 0.72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.targetSheet {
+  width: 100%;
+  max-width: 480px;
+  background: var(--mahogany);
+  border-top: 1.5px solid var(--hairline);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  padding: var(--space-5) var(--space-5) calc(var(--safe-bottom) + var(--space-5));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.targetTitle {
+  font-family: var(--font-display);
+  font-size: var(--t-display);
+  color: var(--brass);
+  text-align: center;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.targetList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.targetBtn {
+  min-height: var(--tap-min);
+  width: 100%;
+  padding: 0 var(--space-5);
+  font-family: var(--font-body);
+  font-size: var(--t-lead);
+  font-weight: var(--w-semibold);
+  color: var(--ink);
+  background: var(--ivory);
+  border: 2px solid var(--brass);
+  border-radius: var(--radius-control);
+  box-shadow: 0 2px 0 var(--brass-dim), 0 4px 12px var(--shadow-cast);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);
+}
+
+.targetBtn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--brass-dim);
+}
+
+.targetBtn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--brass-glow), 0 2px 0 var(--brass-dim);
+}
+
+.cancelBtn {
+  min-height: var(--tap-min);
+  width: 100%;
+  padding: 0 var(--space-5);
+  font-family: var(--font-body);
+  font-size: var(--t-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  font-weight: var(--w-semibold);
+  color: var(--ivory-faint);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-ui);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cancelBtn:active {
+  color: var(--ivory-soft);
+}
+
+.cancelBtn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+  border-radius: var(--radius-control);
+}
+
+/* Utility bar */
+.utilBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: var(--space-2);
+}
+
+.utilBtn {
+  background: transparent;
+  border: none;
+  font-family: var(--font-body);
+  font-size: var(--t-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ivory-faint);
+  cursor: pointer;
+  padding: var(--space-2) var(--space-3);
+  min-height: var(--tap-min);
+  display: flex;
+  align-items: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-ui);
+}
+
+.utilBtn:active {
+  color: var(--ivory-soft);
+}
+
+.utilBtn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+  border-radius: var(--radius-control);
+  color: var(--ivory-soft);
+}
+
+.quitBtn {
+  color: var(--ivory-faint);
+}
+
+.quitBtn:active {
+  color: var(--crimson);
+}

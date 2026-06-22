@@ -1,0 +1,83 @@
+/* =========================================================================
+   Hand.module.css — one player's open hand of cards.
+   ========================================================================= */
+
+.hand {
+  background: rgba(20, 42, 32, 0.55);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.playerName {
+  font-family: var(--font-body);
+  font-size: var(--t-label);
+  font-weight: var(--w-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.cardCount {
+  font-family: var(--font-body);
+  font-size: var(--t-fine);
+  color: var(--ivory-faint);
+}
+
+.cards {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.emptyHand {
+  font-family: var(--font-body);
+  font-size: var(--t-fine);
+  color: var(--ivory-faint);
+  font-style: italic;
+  margin: 0;
+}
+
+/* Small cards for inside a hand */
+.handCard {
+  width: clamp(40px, 11vw, 56px);
+}
+
+/* Tappable card wrapper — reset button styles */
+.cardBtn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: block;
+  border-radius: var(--radius-card);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-ui);
+}
+
+.cardBtn:active {
+  transform: scale(0.94);
+}
+
+.cardBtn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+  border-radius: var(--radius-card);
+}
+
+/* Non-tappable card wrapper */
+.cardWrapper {
+  display: block;
+}

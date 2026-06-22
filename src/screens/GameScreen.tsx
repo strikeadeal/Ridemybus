@@ -1,5 +1,5 @@
-import { useState, lazy, Suspense } from 'react';
-import type { GameState, GameAction, Suit, Guess } from '../game/types';
+import { lazy, Suspense } from 'react';
+import type { GameState, GameAction, Suit, Guess, Card } from '../game/types';
 import { STAGE_ORDER, STAGE_LABEL } from '../game/types';
 import { StageTrack } from '../components/StageTrack/StageTrack';
 import { Choice } from '../components/Choice/Choice';
@@ -22,11 +22,8 @@ export function GameScreen({ state, dispatch, onOpenRules, onQuit }: GameScreenP
   if (state.phase === 'handoff') {
     return <HandoffView state={state} dispatch={dispatch} />;
   }
-  // Key by stage so the per-stage "submitted" guard resets when a correct
-  // guess advances to the next stage.
   return (
     <PlayingView
-      key={state.stage}
       state={state}
       dispatch={dispatch}
       onOpenRules={onOpenRules}
@@ -73,18 +70,38 @@ interface PlayingViewProps {
   onQuit: () => void;
 }
 
+const RANK_NAME: Record<number, string> = {
+  2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8',
+  9: '9', 10: '10', 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace',
+};
+
+const SUIT_NAME: Record<Suit, string> = {
+  spades: 'Spades', hearts: 'Hearts', diamonds: 'Diamonds', clubs: 'Clubs',
+};
+
+function formatCard(card: Card): string {
+  return `${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}`;
+}
+
 function PlayingView({ state, dispatch, onOpenRules, onQuit }: PlayingViewProps) {
-  const [submitted, setSubmitted] = useState(false);
   const player = state.players[state.activePlayer];
   const name = player ? player.name : 'Player';
   const stageId = STAGE_ORDER[state.stage];
   const question = STAGE_LABEL[stageId];
+  const hasResult = state.stageResult !== null;
 
   function handleGuess(value: Guess) {
-    if (submitted) return;
-    setSubmitted(true);
+    if (hasResult) return;
     dispatch({ type: 'GUESS', guess: value });
   }
+
+  const isLastStage = state.stage === 3;
+
+  // When showing result, card at state.stage has just been revealed.
+  // CardTable's `stage` prop is used to determine how many face-up slots to show,
+  // so pass stage+1 when we have a result (the revealed card is now face-up).
+  const cardTableStage = hasResult ? state.stage + 1 : state.stage;
+  const lastCorrect = hasResult ? state.stageResult!.correct : null;
 
   return (
     <div className={styles.root}>
@@ -98,14 +115,31 @@ function PlayingView({ state, dispatch, onOpenRules, onQuit }: PlayingViewProps)
       {/* Card table */}
       <div className={styles.tableArea}>
         <Suspense fallback={<div className={styles.cardTableFallback} aria-label="Loading cards" />}>
-          <CardTable revealed={state.revealed} stage={state.stage} />
+          <CardTable
+            revealed={state.revealed}
+            stage={cardTableStage}
+            pendingFlip={!hasResult}
+            lastCorrect={lastCorrect}
+          />
         </Suspense>
       </div>
 
-      {/* Question */}
+      {/* Question or result */}
       <div className={styles.questionSection}>
-        <h2 className={styles.questionLabel}>{question}</h2>
-        <ChoiceButtons stageId={stageId} onGuess={handleGuess} disabled={submitted} />
+        {!hasResult ? (
+          <>
+            <h2 className={styles.questionLabel}>{question}</h2>
+            <ChoiceButtons stageId={stageId} onGuess={handleGuess} disabled={false} />
+          </>
+        ) : (
+          <ResultBanner
+            correct={state.stageResult!.correct}
+            drinks={state.stageResult!.drinks}
+            revealedCard={state.revealed[state.stage]}
+            isLastStage={isLastStage}
+            onAdvance={() => dispatch({ type: 'ADVANCE_STAGE' })}
+          />
+        )}
       </div>
 
       {/* Utility bar */}
@@ -117,6 +151,41 @@ function PlayingView({ state, dispatch, onOpenRules, onQuit }: PlayingViewProps)
           End game
         </button>
       </div>
+    </div>
+  );
+}
+
+/* ---- Result banner ---------------------------------------------------------- */
+
+interface ResultBannerProps {
+  correct: boolean;
+  drinks: number;
+  revealedCard: Card | undefined;
+  isLastStage: boolean;
+  onAdvance: () => void;
+}
+
+function ResultBanner({ correct, drinks, revealedCard, isLastStage, onAdvance }: ResultBannerProps) {
+  const drinkWord = drinks === 1 ? 'drink' : 'drinks';
+  const cardName = revealedCard ? formatCard(revealedCard) : null;
+
+  return (
+    <div className={styles.resultBanner}>
+      <p className={correct ? styles.resultCorrect : styles.resultWrong}>
+        {correct
+          ? `Correct — give ${drinks} ${drinkWord}`
+          : `Wrong — drink ${drinks} ${drinkWord}`}
+      </p>
+      {cardName && (
+        <p className={styles.resultCardName}>{cardName}</p>
+      )}
+      <button
+        type="button"
+        className={styles.advanceBtn}
+        onClick={onAdvance}
+      >
+        {isLastStage ? 'Lock in my hand' : 'Next stage'}
+      </button>
     </div>
   );
 }
@@ -178,3 +247,4 @@ function ChoiceButtons({ stageId, onGuess, disabled }: ChoiceButtonsProps) {
     }
   }
 }
+

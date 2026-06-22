@@ -2,7 +2,9 @@ import { useEffect, useReducer, useState } from 'react';
 import { gameReducer, initialState } from './game';
 import { RosterScreen } from './screens/RosterScreen';
 import { GameScreen } from './screens/GameScreen';
-import { VerdictOverlay } from './screens/VerdictOverlay';
+import { PyramidScreen } from './screens/PyramidScreen';
+import { BusScreen } from './screens/BusScreen';
+import { GameOverScreen } from './screens/GameOverScreen';
 import { RulesSheet } from './screens/RulesSheet';
 
 /**
@@ -22,7 +24,10 @@ export function App() {
   // indicator) with the root background colour, not the fixed content. Match
   // it to the current surface so those strips never read as a stray bar.
   useEffect(() => {
-    const onFelt = state.phase === 'playing' || state.phase === 'cleared';
+    const onFelt =
+      state.phase === 'playing' ||
+      state.phase === 'pyramid' ||
+      state.phase === 'bus';
     const colour = onFelt ? 'var(--felt-deep)' : 'var(--mahogany)';
     document.documentElement.style.backgroundColor = colour;
     document.body.style.backgroundColor = colour;
@@ -43,8 +48,29 @@ export function App() {
         />
       )}
 
-      {(state.phase === 'busted' || state.phase === 'cleared') && (
-        <VerdictOverlay state={state} dispatch={dispatch} />
+      {state.phase === 'pyramid' && (
+        <PyramidScreen
+          state={state}
+          dispatch={dispatch}
+          onOpenRules={openRules}
+          onQuit={quit}
+        />
+      )}
+
+      {state.phase === 'bus' && (
+        <BusScreen
+          state={state}
+          dispatch={dispatch}
+          onOpenRules={openRules}
+          onQuit={quit}
+        />
+      )}
+
+      {state.phase === 'gameOver' && (
+        <GameOverScreen
+          state={state}
+          dispatch={dispatch}
+        />
       )}
 
       {rulesOpen && <RulesSheet onClose={closeRules} />}
