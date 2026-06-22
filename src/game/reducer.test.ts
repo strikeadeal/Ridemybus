@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { gameReducer, initialState } from './reducer';
 import { GameState, GameAction, Card } from './types';
+import { buildDeck, freshDeck } from './deck';
 
 // Helper: dispatch a sequence of actions from a starting state
 function dispatch(state: GameState, ...actions: GameAction[]): GameState {
   return actions.reduce((s, a) => gameReducer(s, a), state);
 }
 
-// --- Seeded RNG for deterministic deck draws --------------------------------
-// LCG that matches the one in deck.test.ts
+// Seeded LCG RNG (matches deck.test.ts pattern)
 function makeRng(seed: number) {
   let s = seed;
   return () => {
@@ -17,19 +17,21 @@ function makeRng(seed: number) {
   };
 }
 
-// Build a deck array via freshDeck with a seeded RNG so we know the order
-import { freshDeck } from './deck';
-
 // ---------------------------------------------------------------------------
 describe('initialState', () => {
-  it('phase is roster', () => expect(initialState.phase).toBe('roster'));
-  it('no players', () => expect(initialState.players).toHaveLength(0));
-  it('deck is empty', () => expect(initialState.deck).toHaveLength(0));
-  it('revealed is empty', () => expect(initialState.revealed).toHaveLength(0));
-  it('stage is 0', () => expect(initialState.stage).toBe(0));
-  it('lastGuess is null', () => expect(initialState.lastGuess).toBeNull());
-  it('lastCard is null', () => expect(initialState.lastCard).toBeNull());
-  it('lastCorrect is null', () => expect(initialState.lastCorrect).toBeNull());
+  it('phase is roster',         () => expect(initialState.phase).toBe('roster'));
+  it('no players',              () => expect(initialState.players).toHaveLength(0));
+  it('deck is empty',           () => expect(initialState.deck).toHaveLength(0));
+  it('dealCursor is 0',         () => expect(initialState.dealCursor).toBe(0));
+  it('revealed is empty',       () => expect(initialState.revealed).toHaveLength(0));
+  it('stage is 0',              () => expect(initialState.stage).toBe(0));
+  it('stageResult is null',     () => expect(initialState.stageResult).toBeNull());
+  it('hands is empty object',   () => expect(initialState.hands).toEqual({}));
+  it('pyramid is empty',        () => expect(initialState.pyramid).toHaveLength(0));
+  it('flipIndex is 0',          () => expect(initialState.flipIndex).toBe(0));
+  it('busRiderId is null',      () => expect(initialState.busRiderId).toBeNull());
+  it('busCards is empty',       () => expect(initialState.busCards).toHaveLength(0));
+  it('busIndex is 0',           () => expect(initialState.busIndex).toBe(0));
 });
 
 // ---------------------------------------------------------------------------
@@ -120,6 +122,35 @@ describe('START_GAME', () => {
     expect(s.phase).toBe('handoff');
     expect(s.activePlayer).toBe(0);
   });
+
+  it('deals a fresh shared 52-card deck', () => {
+    const s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    expect(s.deck).toHaveLength(52);
+    expect(new Set(s.deck.map((c) => c.id)).size).toBe(52);
+  });
+
+  it('sets dealCursor to 0', () => {
+    const s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    expect(s.dealCursor).toBe(0);
+  });
+
+  it('clears hands and pyramid', () => {
+    const s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    expect(s.hands).toEqual({});
+    expect(s.pyramid).toHaveLength(0);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -134,14 +165,15 @@ describe('BEGIN_TURN', () => {
     expect(s.phase).toBe('playing');
   });
 
-  it('deals a full 52-card deck', () => {
-    const s = dispatch(
+  it('does NOT reshuffle — shared deck unchanged', () => {
+    const withPlayer = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
       { type: 'START_GAME' },
-      { type: 'BEGIN_TURN' },
     );
-    expect(s.deck).toHaveLength(52);
+    const deckAfterStart = withPlayer.deck.map((c) => c.id);
+    const s = gameReducer(withPlayer, { type: 'BEGIN_TURN' });
+    expect(s.deck.map((c) => c.id)).toEqual(deckAfterStart);
   });
 
   it('revealed starts empty', () => {
@@ -166,178 +198,671 @@ describe('BEGIN_TURN', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Full turn flow using a known deck so we can craft correct/incorrect guesses.
-// We inject the deck directly into state for deterministic testing.
+// Helpers for known-deck tests
 
-function stateWithKnownDeck(deck: Card[]): GameState {
-  const withPlayer = gameReducer(initialState, { type: 'ADD_PLAYER', name: 'Alice' });
-  const started    = gameReducer(withPlayer, { type: 'START_GAME' });
-  const playing    = gameReducer(started, { type: 'BEGIN_TURN' });
-  // Override the deck with our known sequence
-  return { ...playing, deck };
+function stateWithKnownDeck(deck: Card[], players = ['Alice']): GameState {
+  let s = initialState;
+  for (const name of players) {
+    s = gameReducer(s, { type: 'ADD_PLAYER', name });
+  }
+  s = gameReducer(s, { type: 'START_GAME' });
+  s = { ...s, deck, dealCursor: 0 }; // inject known deck
+  s = gameReducer(s, { type: 'BEGIN_TURN' });
+  return s;
 }
 
-describe('GUESS — full turn flow', () => {
-  // Build a deck so we know cards 0..3:
-  //   card0: 5H (red, rank 5)
-  //   card1: 9S (black, rank 9)  → higher than 5
-  //   card2: 7D (red, rank 7)    → inside [5,9]
-  //   card3: KH (hearts, rank 13)
-  const c0: Card = { id: '5H', rank: 5, suit: 'hearts' };
-  const c1: Card = { id: '9S', rank: 9, suit: 'spades' };
-  const c2: Card = { id: '7D', rank: 7, suit: 'diamonds' };
-  const c3: Card = { id: 'KH', rank: 13, suit: 'hearts' };
-  // Filler to pad deck to 52 so indices are safe
-  const filler: Card[] = Array.from({ length: 48 }, (_, i) => ({
-    id: `F${i}S`,
-    rank: 2,
-    suit: 'spades' as const,
-  }));
-  const knownDeck: Card[] = [c0, c1, c2, c3, ...filler];
+// Known deck: first 4 cards map to all-correct guesses for one player
+const c0: Card = { id: '5H', rank: 5,  suit: 'hearts' };   // stage 0: red
+const c1: Card = { id: '9S', rank: 9,  suit: 'spades' };   // stage 1: higher (9>5)
+const c2: Card = { id: '7D', rank: 7,  suit: 'diamonds' }; // stage 2: inside [5,9]
+const c3: Card = { id: 'KH', rank: 13, suit: 'hearts' };   // stage 3: hearts
 
-  it('GUESS reveals card[0] and sets lastCard', () => {
+const filler: Card[] = Array.from({ length: 48 }, (_, i) => ({
+  id: `F${i}S`,
+  rank: 2,
+  suit: 'spades' as const,
+}));
+
+// A 67-card "deck" so we have room for 4 player cards + 15 pyramid cards + buffer
+const bigFiller: Card[] = Array.from({ length: 63 }, (_, i) => ({
+  id: `F${i}S`,
+  rank: 2 as const,
+  suit: 'spades' as const,
+}));
+const knownDeck: Card[] = [c0, c1, c2, c3, ...filler];
+
+// ---------------------------------------------------------------------------
+describe('GUESS — stage mechanics', () => {
+  it('GUESS deals card from deck at dealCursor', () => {
     const s = stateWithKnownDeck(knownDeck);
     const s2 = gameReducer(s, { type: 'GUESS', guess: 'red' });
     expect(s2.revealed).toHaveLength(1);
-    expect(s2.lastCard?.id).toBe('5H');
-    expect(s2.lastGuess).toBe('red');
+    expect(s2.revealed[0].id).toBe('5H');
+    expect(s2.dealCursor).toBe(1);
   });
 
-  it('correct colour guess advances to stage 1', () => {
+  it('GUESS sets stageResult with correct=true for right guess', () => {
     const s = stateWithKnownDeck(knownDeck);
     const s2 = gameReducer(s, { type: 'GUESS', guess: 'red' }); // 5H is red
-    expect(s2.phase).toBe('playing');
-    expect(s2.lastCorrect).toBe(true);
-    expect(s2.stage).toBe(1);
+    expect(s2.stageResult).not.toBeNull();
+    expect(s2.stageResult!.correct).toBe(true);
+    expect(s2.stageResult!.drinks).toBe(1); // colour = 1 drink
   });
 
-  it('wrong colour guess → busted', () => {
+  it('GUESS sets stageResult with correct=false for wrong guess', () => {
     const s = stateWithKnownDeck(knownDeck);
     const s2 = gameReducer(s, { type: 'GUESS', guess: 'black' }); // 5H is red
-    expect(s2.phase).toBe('busted');
-    expect(s2.lastCorrect).toBe(false);
+    expect(s2.stageResult!.correct).toBe(false);
+    expect(s2.stageResult!.drinks).toBe(1);
   });
 
-  it('correct highLow guess advances to stage 2', () => {
+  it('wrong guess does NOT bust — stays in playing phase', () => {
     const s = stateWithKnownDeck(knownDeck);
-    const s2 = dispatch(s,
-      { type: 'GUESS', guess: 'red' },    // stage 0 correct
-      { type: 'GUESS', guess: 'higher' }, // stage 1: 9 > 5 = correct
-    );
-    expect(s2.phase).toBe('playing');
-    expect(s2.stage).toBe(2);
-    expect(s2.lastCorrect).toBe(true);
+    const s2 = gameReducer(s, { type: 'GUESS', guess: 'black' }); // wrong
+    expect(s2.phase).toBe('playing'); // NOT busted
   });
 
-  it('correct insideOutside guess advances to stage 3', () => {
+  it('GUESS is a no-op when stageResult is pending', () => {
     const s = stateWithKnownDeck(knownDeck);
-    const s2 = dispatch(s,
-      { type: 'GUESS', guess: 'red' },    // stage 0
-      { type: 'GUESS', guess: 'higher' }, // stage 1
-      { type: 'GUESS', guess: 'inside' }, // stage 2: 7 inside [5,9]
-    );
-    expect(s2.phase).toBe('playing');
-    expect(s2.stage).toBe(3);
+    const s2 = gameReducer(s, { type: 'GUESS', guess: 'red' }); // sets stageResult
+    const s3 = gameReducer(s2, { type: 'GUESS', guess: 'higher' }); // should no-op
+    expect(s3.revealed).toHaveLength(1); // unchanged
+    expect(s3.dealCursor).toBe(1);      // unchanged
   });
 
-  it('correct suit guess → cleared', () => {
-    const s = stateWithKnownDeck(knownDeck);
-    const s2 = dispatch(s,
+  it('STAGE_DRINKS: highLow = 2, insideOutside = 3, suit = 4', () => {
+    // highLow stage
+    let s = stateWithKnownDeck(knownDeck);
+    s = dispatch(s,
       { type: 'GUESS', guess: 'red' },
+      { type: 'ADVANCE_STAGE' },
       { type: 'GUESS', guess: 'higher' },
+    );
+    expect(s.stageResult!.drinks).toBe(2);
+
+    // insideOutside stage
+    s = dispatch(s,
+      { type: 'ADVANCE_STAGE' },
       { type: 'GUESS', guess: 'inside' },
-      { type: 'GUESS', guess: 'hearts' }, // KH = hearts
     );
-    expect(s2.phase).toBe('cleared');
-    expect(s2.lastCorrect).toBe(true);
-    expect(s2.lastCard?.id).toBe('KH');
-  });
+    expect(s.stageResult!.drinks).toBe(3);
 
-  it('wrong suit guess → busted', () => {
-    const s = stateWithKnownDeck(knownDeck);
-    const s2 = dispatch(s,
-      { type: 'GUESS', guess: 'red' },
-      { type: 'GUESS', guess: 'higher' },
-      { type: 'GUESS', guess: 'inside' },
-      { type: 'GUESS', guess: 'spades' }, // KH is not spades
+    // suit stage
+    s = dispatch(s,
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'hearts' },
     );
-    expect(s2.phase).toBe('busted');
-    expect(s2.lastCorrect).toBe(false);
-  });
-
-  // Equal rank on stage 1 = loss
-  it('equal rank on highLow → busted', () => {
-    const c0eq: Card = { id: '5H', rank: 5, suit: 'hearts' };
-    const c1eq: Card = { id: '5D', rank: 5, suit: 'diamonds' };
-    const d = [c0eq, c1eq, ...filler.slice(0, 50)];
-    const s = stateWithKnownDeck(d);
-    const s2 = dispatch(s,
-      { type: 'GUESS', guess: 'red' },   // 5H correct
-      { type: 'GUESS', guess: 'higher' }, // 5 vs 5 = tie = loss
-    );
-    expect(s2.phase).toBe('busted');
-  });
-
-  // Landing on bound in insideOutside = loss
-  it('landing on lo bound → busted for inside guess', () => {
-    const c0b: Card = { id: '3C', rank: 3, suit: 'clubs' };
-    const c1b: Card = { id: '9D', rank: 9, suit: 'diamonds' };
-    const c2b: Card = { id: '3H', rank: 3, suit: 'hearts' }; // exactly on lo
-    const d = [c0b, c1b, c2b, ...filler.slice(0, 49)];
-    const s = stateWithKnownDeck(d);
-    const s2 = dispatch(s,
-      { type: 'GUESS', guess: 'black' }, // 3C correct
-      { type: 'GUESS', guess: 'higher' }, // 9 > 3 correct
-      { type: 'GUESS', guess: 'inside' }, // 3 == lo = loss
-    );
-    expect(s2.phase).toBe('busted');
+    expect(s.stageResult!.drinks).toBe(4);
   });
 });
 
 // ---------------------------------------------------------------------------
-describe('NEXT_PLAYER', () => {
-  it('advances activePlayer by 1', () => {
-    const s = dispatch(
-      initialState,
-      { type: 'ADD_PLAYER', name: 'Alice' },
-      { type: 'ADD_PLAYER', name: 'Bob' },
-      { type: 'START_GAME' },
-    );
-    expect(s.activePlayer).toBe(0);
-    const s2 = gameReducer(s, { type: 'NEXT_PLAYER' });
-    expect(s2.activePlayer).toBe(1);
+describe('ADVANCE_STAGE', () => {
+  it('no-op when stageResult is null', () => {
+    const s = stateWithKnownDeck(knownDeck);
+    const s2 = gameReducer(s, { type: 'ADVANCE_STAGE' });
+    expect(s2).toBe(s); // exact same reference = no change
   });
 
-  it('wraps around to 0 after the last player', () => {
-    const s = dispatch(
-      initialState,
-      { type: 'ADD_PLAYER', name: 'Alice' },
-      { type: 'ADD_PLAYER', name: 'Bob' },
-      { type: 'START_GAME' },
-    );
+  it('clears stageResult and advances stage', () => {
+    const s = stateWithKnownDeck(knownDeck);
     const s2 = dispatch(s,
-      { type: 'NEXT_PLAYER' }, // → 1
-      { type: 'NEXT_PLAYER' }, // → 0 (wraparound)
+      { type: 'GUESS', guess: 'red' },
+      { type: 'ADVANCE_STAGE' },
     );
-    expect(s2.activePlayer).toBe(0);
+    expect(s2.stageResult).toBeNull();
+    expect(s2.stage).toBe(1);
   });
 
-  it('sets phase to handoff and clears turn fields', () => {
+  it('after stage 3, stores hand for solo player and transitions to pyramid', () => {
+    const s = stateWithKnownDeck(knownDeck);
+    const playerId = s.players[0].id;
+    const s2 = dispatch(s,
+      { type: 'GUESS', guess: 'red' },     // stage 0
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'higher' },  // stage 1
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'inside' },  // stage 2
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'hearts' },  // stage 3
+      { type: 'ADVANCE_STAGE' },
+    );
+    expect(s2.phase).toBe('pyramid');
+    expect(s2.hands[playerId]).toHaveLength(4);
+    expect(s2.pyramid).toHaveLength(5); // 5 rows
+  });
+
+  it('even with wrong guesses, player keeps all 4 cards (no bust)', () => {
+    const s = stateWithKnownDeck(knownDeck);
+    const playerId = s.players[0].id;
+    const s2 = dispatch(s,
+      { type: 'GUESS', guess: 'black' },  // wrong (5H is red)
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'lower' },  // wrong (9 > 5)
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'outside' }, // wrong (7 is inside)
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'spades' }, // wrong (KH is hearts)
+      { type: 'ADVANCE_STAGE' },
+    );
+    // Should transition to pyramid, not stay in playing
+    expect(s2.phase).toBe('pyramid');
+    // Player still has 4 cards despite all wrong
+    expect(s2.hands[playerId]).toHaveLength(4);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('Multi-player Phase One — shared deck', () => {
+  it('shared deck is never reshuffled between players', () => {
+    // Two players, inject known 67-card deck
+    const twoPlayerDeck: Card[] = [...knownDeck.slice(0, 4), ...bigFiller];
+    let s = initialState;
+    s = dispatch(s,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
+      { type: 'START_GAME' },
+    );
+    s = { ...s, deck: twoPlayerDeck, dealCursor: 0 };
+
+    const deckId = twoPlayerDeck[0].id;
+
+    // Alice's turn
+    s = gameReducer(s, { type: 'BEGIN_TURN' });
+    expect(s.deck[0].id).toBe(deckId); // same deck
+
+    s = dispatch(s,
+      { type: 'GUESS', guess: 'red' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'higher' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'inside' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'hearts' },
+      { type: 'ADVANCE_STAGE' }, // → handoff for Bob
+    );
+
+    expect(s.phase).toBe('handoff');
+    expect(s.activePlayer).toBe(1);
+    expect(s.dealCursor).toBe(4); // 4 cards consumed
+
+    // Bob's turn — same deck, cursor continues
+    s = gameReducer(s, { type: 'BEGIN_TURN' });
+    const s2 = gameReducer(s, { type: 'GUESS', guess: 'black' }); // Bob's first card
+    expect(s2.dealCursor).toBe(5); // cursor advanced from 4
+    expect(s2.revealed[0].id).toBe(twoPlayerDeck[4].id); // 5th card of shared deck
+  });
+
+  it('each player ends Phase One with exactly 4 cards in hand', () => {
+    // Three players; deck needs 12 cards for phase one + 15 for pyramid = 27
+    const threeDeck: Card[] = Array.from({ length: 52 }, (_, i) => ({
+      id: `C${i}`,
+      rank: 7 as const,
+      suit: 'hearts' as const,
+    }));
+
+    let s = initialState;
+    s = dispatch(s,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
+      { type: 'ADD_PLAYER', name: 'Carol' },
+      { type: 'START_GAME' },
+    );
+    s = { ...s, deck: threeDeck, dealCursor: 0 };
+
+    for (let p = 0; p < 3; p++) {
+      s = gameReducer(s, { type: 'BEGIN_TURN' });
+      s = dispatch(s,
+        { type: 'GUESS', guess: 'red' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'higher' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'inside' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'hearts' },
+        { type: 'ADVANCE_STAGE' },
+      );
+    }
+
+    // After 3 players, should be in pyramid phase
+    expect(s.phase).toBe('pyramid');
+    // Each of the 3 players has exactly 4 cards
+    for (const player of s.players) {
+      expect(s.hands[player.id]).toHaveLength(4);
+    }
+    // Cursor advanced by 12 (3 players × 4 cards) + 15 pyramid = 27
+    expect(s.dealCursor).toBe(27);
+  });
+
+  it('no shared card IDs across players in Phase One', () => {
+    const realDeck = freshDeck(makeRng(99));
+    let s = initialState;
+    s = dispatch(s,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
+      { type: 'START_GAME' },
+    );
+    s = { ...s, deck: realDeck, dealCursor: 0 };
+
+    for (let p = 0; p < 2; p++) {
+      s = gameReducer(s, { type: 'BEGIN_TURN' });
+      s = dispatch(s,
+        { type: 'GUESS', guess: 'red' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'higher' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'inside' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'hearts' },
+        { type: 'ADVANCE_STAGE' },
+      );
+    }
+
+    // Collect all card IDs from both hands
+    const allHandCardIds = Object.values(s.hands).flatMap((hand) =>
+      hand.map((c) => c.id),
+    );
+    // All should be unique — no card dealt to both players
+    expect(new Set(allHandCardIds).size).toBe(allHandCardIds.length);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('Pyramid built after last player', () => {
+  it('pyramid has 5 rows with sizes [5,4,3,2,1]', () => {
+    let s = initialState;
+    s = dispatch(s,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    s = { ...s, deck: buildDeck(), dealCursor: 0 };
+    s = gameReducer(s, { type: 'BEGIN_TURN' });
+    s = dispatch(s,
+      { type: 'GUESS', guess: 'red' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'higher' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'inside' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'hearts' },
+      { type: 'ADVANCE_STAGE' },
+    );
+    expect(s.phase).toBe('pyramid');
+    expect(s.pyramid).toHaveLength(5);
+    expect(s.pyramid[0]).toHaveLength(5); // base
+    expect(s.pyramid[1]).toHaveLength(4);
+    expect(s.pyramid[2]).toHaveLength(3);
+    expect(s.pyramid[3]).toHaveLength(2);
+    expect(s.pyramid[4]).toHaveLength(1); // apex
+  });
+
+  it('pyramid cards are distinct from player hand cards', () => {
+    const deck = buildDeck();
+    let s = initialState;
+    s = dispatch(s,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    s = { ...s, deck, dealCursor: 0 };
+    s = gameReducer(s, { type: 'BEGIN_TURN' });
+    s = dispatch(s,
+      { type: 'GUESS', guess: 'red' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'higher' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'inside' },
+      { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'hearts' },
+      { type: 'ADVANCE_STAGE' },
+    );
+    const handIds = new Set(
+      Object.values(s.hands).flatMap((h) => h.map((c) => c.id)),
+    );
+    const pyramidIds = s.pyramid.flatMap((row) => row.map((cell) => cell.card.id));
+    for (const id of pyramidIds) {
+      expect(handIds.has(id)).toBe(false);
+    }
+  });
+
+  it('flipIndex starts at 0', () => {
+    let s = initialState;
+    s = dispatch(s,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    s = { ...s, deck: buildDeck(), dealCursor: 0 };
+    s = gameReducer(s, { type: 'BEGIN_TURN' });
+    s = dispatch(s,
+      { type: 'GUESS', guess: 'red' },     { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'higher' },  { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'inside' },  { type: 'ADVANCE_STAGE' },
+      { type: 'GUESS', guess: 'hearts' },  { type: 'ADVANCE_STAGE' },
+    );
+    expect(s.flipIndex).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Helpers for pyramid-phase tests
+
+function buildPyramidState(handRanks: number[][] = [[7, 9, 11, 13]]): GameState {
+  // Build a state already in pyramid phase with known hands.
+  // handRanks is an array (one per player) of 4 rank values.
+  // Pyramid cards are filled with rank=2 (filler).
+
+  const players = handRanks.map((_, i) => ({
+    id: `player${i}`,
+    name: `Player ${i}`,
+  }));
+
+  const hands: Record<string, Card[]> = {};
+  players.forEach((p, pi) => {
+    hands[p.id] = handRanks[pi].map((rank, ci) => ({
+      id: `H${pi}_${ci}`,
+      rank: rank as Card['rank'],
+      suit: 'spades' as const,
+    }));
+  });
+
+  // Build pyramid with filler cards (rank 2)
+  const pyramidRows = [5, 4, 3, 2, 1].map((size, rowIndex) =>
+    Array.from({ length: size }, (_, ci) => ({
+      card: { id: `P${rowIndex}_${ci}`, rank: 2 as const, suit: 'clubs' as const },
+      row: rowIndex,
+      flipped: false,
+      laidBy: [],
+    })),
+  );
+
+  return {
+    ...initialState,
+    phase: 'pyramid' as const,
+    players,
+    hands,
+    pyramid: pyramidRows,
+    flipIndex: 0,
+    deck: [],
+    dealCursor: 0,
+    activePlayer: 0,
+  };
+}
+
+describe('FLIP_PYRAMID', () => {
+  it('marks the current flipIndex card as flipped', () => {
+    const s = buildPyramidState();
+    const s2 = gameReducer(s, { type: 'FLIP_PYRAMID' });
+    expect(s2.pyramid[0][0].flipped).toBe(true);
+  });
+
+  it('only flips the card at flipIndex, not others', () => {
+    const s = buildPyramidState();
+    const s2 = gameReducer(s, { type: 'FLIP_PYRAMID' });
+    expect(s2.pyramid[0][1].flipped).toBe(false);
+    expect(s2.pyramid[1][0].flipped).toBe(false);
+  });
+
+  it('flipping second card (after NEXT_PYRAMID)', () => {
+    const s = buildPyramidState();
+    const s2 = dispatch(s,
+      { type: 'FLIP_PYRAMID' },
+      { type: 'NEXT_PYRAMID' },
+      { type: 'FLIP_PYRAMID' },
+    );
+    expect(s2.pyramid[0][0].flipped).toBe(true);
+    expect(s2.pyramid[0][1].flipped).toBe(true);
+  });
+});
+
+describe('LAY_DOWN', () => {
+  it('removes the card from the player hand and pushes to laidBy', () => {
+    const s = buildPyramidState([[2, 9, 11, 13]]); // rank-2 card matches pyramid[0][0]
+    const s2 = dispatch(s,
+      { type: 'FLIP_PYRAMID' },
+    );
+    const playerId = s2.players[0].id;
+    const cardId = s2.hands[playerId][0].id; // the rank-2 card
+
+    const s3 = gameReducer(s2, {
+      type: 'LAY_DOWN',
+      playerId,
+      cardId,
+      targetId: 'someTarget',
+    });
+
+    expect(s3.hands[playerId]).toHaveLength(3); // 4 - 1
+    expect(s3.pyramid[0][0].laidBy).toHaveLength(1);
+    expect(s3.pyramid[0][0].laidBy[0].playerId).toBe(playerId);
+    expect(s3.pyramid[0][0].laidBy[0].card.id).toBe(cardId);
+    expect(s3.pyramid[0][0].laidBy[0].targetId).toBe('someTarget');
+  });
+
+  it('rejects when the card id does not exist in hand', () => {
+    const s = buildPyramidState([[2, 9, 11, 13]]);
+    const s2 = gameReducer(s, { type: 'FLIP_PYRAMID' });
+    const playerId = s2.players[0].id;
+
+    const s3 = gameReducer(s2, {
+      type: 'LAY_DOWN',
+      playerId,
+      cardId: 'nonexistent_id',
+      targetId: 'someTarget',
+    });
+    // State should be unchanged
+    expect(s3.hands[playerId]).toHaveLength(4);
+    expect(s3.pyramid[0][0].laidBy).toHaveLength(0);
+  });
+
+  it('rejects when the card rank does not match the pyramid card rank', () => {
+    // Pyramid card is rank 2, but player's card with given id has rank 9
+    const s = buildPyramidState([[9, 11, 12, 13]]); // no rank-2 card
+    const s2 = gameReducer(s, { type: 'FLIP_PYRAMID' });
+    const playerId = s2.players[0].id;
+    const cardId = s2.hands[playerId][0].id; // rank 9, not 2
+
+    const s3 = gameReducer(s2, {
+      type: 'LAY_DOWN',
+      playerId,
+      cardId,
+      targetId: 'someTarget',
+    });
+    expect(s3.hands[playerId]).toHaveLength(4); // unchanged
+    expect(s3.pyramid[0][0].laidBy).toHaveLength(0);
+  });
+
+  it('rejects when pyramid card is not yet flipped', () => {
+    const s = buildPyramidState([[2, 9, 11, 13]]);
+    // Do NOT flip first
+    const playerId = s.players[0].id;
+    const cardId = s.hands[playerId][0].id;
+
+    const s2 = gameReducer(s, {
+      type: 'LAY_DOWN',
+      playerId,
+      cardId,
+      targetId: 'target',
+    });
+    expect(s2.hands[playerId]).toHaveLength(4); // unchanged
+  });
+
+  it('multiple lays on the same pyramid card accumulate', () => {
+    // Two players both holding rank-2 cards
+    const s = buildPyramidState([[2, 9, 11, 13], [2, 8, 10, 12]]);
+    const s2 = gameReducer(s, { type: 'FLIP_PYRAMID' });
+
+    const p0 = s2.players[0].id;
+    const p1 = s2.players[1].id;
+    const card0 = s2.hands[p0][0].id;
+    const card1 = s2.hands[p1][0].id;
+
+    const s3 = dispatch(s2,
+      { type: 'LAY_DOWN', playerId: p0, cardId: card0, targetId: 't0' },
+      { type: 'LAY_DOWN', playerId: p1, cardId: card1, targetId: 't1' },
+    );
+    expect(s3.pyramid[0][0].laidBy).toHaveLength(2);
+    expect(s3.hands[p0]).toHaveLength(3);
+    expect(s3.hands[p1]).toHaveLength(3);
+  });
+});
+
+describe('NEXT_PYRAMID', () => {
+  it('increments flipIndex', () => {
+    const s = buildPyramidState();
+    const s2 = gameReducer(s, { type: 'NEXT_PYRAMID' });
+    expect(s2.flipIndex).toBe(1);
+  });
+
+  it('past all 15 cards sets busRiderId and transitions to bus', () => {
+    // Build a state where we're at the last pyramid card (index 14)
+    const s = buildPyramidState([[2, 9, 11, 13]]);
+    // Advance to flipIndex=14 (the apex)
+    let cur = { ...s, flipIndex: 14 };
+
+    // NEXT_PYRAMID from 14 → 15 → triggers bus phase
+    const s2 = gameReducer(cur, { type: 'NEXT_PYRAMID' });
+    expect(s2.phase).toBe('bus');
+    expect(s2.busRiderId).not.toBeNull();
+    expect(s2.busCards).toHaveLength(10);
+    expect(s2.busIndex).toBe(0);
+  });
+
+  it('all hands empty after pyramid → gameOver', () => {
+    const s = buildPyramidState();
+    // Clear all hands
+    const emptyHands: Record<string, Card[]> = {};
+    for (const p of s.players) {
+      emptyHands[p.id] = [];
+    }
+    const s2 = { ...s, flipIndex: 14, hands: emptyHands };
+    const s3 = gameReducer(s2, { type: 'NEXT_PYRAMID' });
+    expect(s3.phase).toBe('gameOver');
+  });
+
+  it('deals 10 bus cards', () => {
+    // Give enough deck room
+    const bigDeck = buildDeck(); // 52 cards
+    const s = { ...buildPyramidState([[2, 9, 11, 13]]), deck: bigDeck, dealCursor: 0, flipIndex: 14 };
+    const s2 = gameReducer(s, { type: 'NEXT_PYRAMID' });
+    expect(s2.busCards).toHaveLength(10);
+    expect(s2.busCards.every((bc) => !bc.flipped)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('FLIP_BUS / NEXT_BUS', () => {
+  function buildBusState(): GameState {
+    const busCards = Array.from({ length: 10 }, (_, i) => ({
+      card: { id: `B${i}`, rank: 7 as const, suit: 'spades' as const },
+      flipped: false,
+    }));
+    return {
+      ...initialState,
+      phase: 'bus' as const,
+      busCards,
+      busIndex: 0,
+      busRiderId: 'player0',
+      players: [{ id: 'player0', name: 'Player 0' }],
+    };
+  }
+
+  it('FLIP_BUS marks busCards[busIndex].flipped = true', () => {
+    const s = buildBusState();
+    const s2 = gameReducer(s, { type: 'FLIP_BUS' });
+    expect(s2.busCards[0].flipped).toBe(true);
+    expect(s2.busCards[1].flipped).toBe(false);
+  });
+
+  it('NEXT_BUS increments busIndex', () => {
+    const s = buildBusState();
+    const s2 = gameReducer(s, { type: 'NEXT_BUS' });
+    expect(s2.busIndex).toBe(1);
+  });
+
+  it('NEXT_BUS at index 9 transitions to gameOver', () => {
+    const s = { ...buildBusState(), busIndex: 9 };
+    const s2 = gameReducer(s, { type: 'NEXT_BUS' });
+    expect(s2.phase).toBe('gameOver');
+    expect(s2.busIndex).toBe(10);
+  });
+
+  it('reaches gameOver after BUS_CARD_COUNT steps', () => {
+    let s = buildBusState();
+    for (let i = 0; i < 10; i++) {
+      s = gameReducer(s, { type: 'NEXT_BUS' });
+    }
+    expect(s.phase).toBe('gameOver');
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe('PLAY_AGAIN', () => {
+  it('keeps players roster', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
       { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
-      { type: 'BEGIN_TURN' },
+      { type: 'PLAY_AGAIN' },
     );
-    const s2 = gameReducer(s, { type: 'NEXT_PLAYER' });
-    expect(s2.phase).toBe('handoff');
-    expect(s2.deck).toHaveLength(0);
-    expect(s2.revealed).toHaveLength(0);
-    expect(s2.stage).toBe(0);
-    expect(s2.lastGuess).toBeNull();
-    expect(s2.lastCard).toBeNull();
-    expect(s2.lastCorrect).toBeNull();
+    expect(s.players).toHaveLength(2);
+    expect(s.players[0].name).toBe('Alice');
+    expect(s.players[1].name).toBe('Bob');
+  });
+
+  it('sets phase to handoff', () => {
+    const s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+      { type: 'PLAY_AGAIN' },
+    );
+    expect(s.phase).toBe('handoff');
+  });
+
+  it('deals a fresh 52-card deck', () => {
+    const s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+      { type: 'PLAY_AGAIN' },
+    );
+    expect(s.deck).toHaveLength(52);
+    expect(new Set(s.deck.map((c) => c.id)).size).toBe(52);
+  });
+
+  it('resets dealCursor to 0', () => {
+    const s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+      { type: 'PLAY_AGAIN' },
+    );
+    expect(s.dealCursor).toBe(0);
+  });
+
+  it('clears hands, pyramid, bus state', () => {
+    const s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+      { type: 'PLAY_AGAIN' },
+    );
+    expect(s.hands).toEqual({});
+    expect(s.pyramid).toHaveLength(0);
+    expect(s.busCards).toHaveLength(0);
+    expect(s.busRiderId).toBeNull();
+  });
+
+  it('PLAY_AGAIN after START_GAME deals a different deck (reshuffled)', () => {
+    let s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    const deck1 = s.deck.map((c) => c.id).join(',');
+    s = gameReducer(s, { type: 'PLAY_AGAIN' });
+    const deck2 = s.deck.map((c) => c.id).join(',');
+    // Extremely unlikely to be the same shuffle
+    expect(deck1).not.toBe(deck2);
   });
 });
 
@@ -366,7 +891,7 @@ describe('RESET', () => {
     expect(s.players[1].name).toBe('Bob');
   });
 
-  it('clears deck, revealed, stage, and last fields', () => {
+  it('clears deck, hands, pyramid, bus fields', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
@@ -375,11 +900,14 @@ describe('RESET', () => {
       { type: 'RESET' },
     );
     expect(s.deck).toHaveLength(0);
+    expect(s.dealCursor).toBe(0);
     expect(s.revealed).toHaveLength(0);
     expect(s.stage).toBe(0);
-    expect(s.lastGuess).toBeNull();
-    expect(s.lastCard).toBeNull();
-    expect(s.lastCorrect).toBeNull();
+    expect(s.stageResult).toBeNull();
+    expect(s.hands).toEqual({});
+    expect(s.pyramid).toHaveLength(0);
+    expect(s.busCards).toHaveLength(0);
+    expect(s.busRiderId).toBeNull();
   });
 });
 
@@ -392,20 +920,37 @@ describe('State immutability', () => {
   });
 
   it('GUESS does not mutate prior revealed array', () => {
-    const c0: Card = { id: '5H', rank: 5, suit: 'hearts' };
-    const c1: Card = { id: '9S', rank: 9, suit: 'spades' };
-    const filler: Card[] = Array.from({ length: 50 }, (_, i) => ({
-      id: `F${i}S`,
-      rank: 2,
-      suit: 'spades' as const,
-    }));
-    const s = stateWithKnownDeck([c0, c1, ...filler]);
+    const deck = buildDeck();
+    let s = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'START_GAME' },
+    );
+    s = { ...s, deck, dealCursor: 0 };
+    s = gameReducer(s, { type: 'BEGIN_TURN' });
     const prevRevealed = s.revealed;
     gameReducer(s, { type: 'GUESS', guess: 'red' });
     expect(prevRevealed).toHaveLength(0); // unchanged
   });
+
+  it('LAY_DOWN does not mutate prior hands', () => {
+    const s = buildPyramidState([[2, 9, 11, 13]]);
+    const s2 = gameReducer(s, { type: 'FLIP_PYRAMID' });
+    const playerId = s2.players[0].id;
+    const prevHand = s2.hands[playerId];
+    const cardId = prevHand[0].id;
+    gameReducer(s2, { type: 'LAY_DOWN', playerId, cardId, targetId: 't' });
+    expect(prevHand).toHaveLength(4); // original hand unchanged
+  });
+
+  it('FLIP_PYRAMID does not mutate prior pyramid', () => {
+    const s = buildPyramidState();
+    const prevPyramid = s.pyramid;
+    gameReducer(s, { type: 'FLIP_PYRAMID' });
+    expect(prevPyramid[0][0].flipped).toBe(false); // original unchanged
+  });
 });
 
-// Silence unused import warning
+// Keep unused imports from causing TS errors
 void freshDeck;
 void makeRng;

@@ -40,6 +40,14 @@ export const STAGE_LABEL: Record<StageId, string> = {
   suit: 'Pick the Suit',
 };
 
+/** Drinks assigned per stage when the player is correct (giver assigns) or wrong (drinker drinks). */
+export const STAGE_DRINKS: Record<StageId, number> = {
+  colour: 1,
+  highLow: 2,
+  insideOutside: 3,
+  suit: 4,
+};
+
 /* --- A guess is one of these, depending on the stage --------------------- */
 export type ColourGuess = Colour;
 export type HighLowGuess = 'higher' | 'lower';
@@ -59,11 +67,47 @@ export interface Player {
 
 /* --- Phase: which screen the app is showing ------------------------------ */
 export type Phase =
-  | 'roster' // setting up the player list
-  | 'handoff' // "Pass to <name>" before a turn begins
-  | 'playing' // mid-turn, answering a stage
-  | 'busted' // wrong guess: DRINK takeover
-  | 'cleared'; // clean sweep: round won takeover
+  | 'roster'    // setting up the player list
+  | 'handoff'   // "Pass to <name>" before a turn begins
+  | 'playing'   // mid-turn, answering a stage
+  | 'pyramid'   // Phase Two: flip pyramid cards
+  | 'bus'       // Phase Three: bus rider answers 10 cards
+  | 'gameOver'; // game complete
+
+/* --- Per-stage feedback (inline, not a separate phase) ------------------- */
+export interface StageResult {
+  correct: boolean;
+  drinks: number;
+}
+
+/* --- Phase Two: Pyramid -------------------------------------------------- */
+export interface LaidCard {
+  playerId: string;
+  card: Card;
+  targetId: string;
+}
+
+export interface PyramidCard {
+  card: Card;
+  row: number;      // 0 = base row (worth 1 drink) .. 4 = apex (worth 5)
+  flipped: boolean;
+  laidBy: LaidCard[];
+}
+
+export type PyramidRow = PyramidCard[];
+
+export const PYRAMID_ROW_SIZES = [5, 4, 3, 2, 1] as const;
+
+/* --- Phase Three: Bus ---------------------------------------------------- */
+export interface BusCard {
+  card: Card;
+  flipped: boolean;
+}
+
+export const BUS_CARD_COUNT = 10;
+
+/* --- Hands carried from Phase One into Phase Two ------------------------- */
+export type Hands = Record<string /* playerId */, Card[]>;
 
 /* --- The full game state -------------------------------------------------
    The reducer (game/reducer.ts) owns all transitions. Screens read this
@@ -74,19 +118,31 @@ export interface GameState {
   /** Index into players[] whose turn it is. */
   activePlayer: number;
 
-  /** Fresh, shuffled deck for the current turn. */
+  /** Shared round deck — shuffled once at START_GAME / PLAY_AGAIN. */
   deck: Card[];
+  /** Index of the next undealt card in deck. */
+  dealCursor: number;
+
   /** Cards revealed so far this turn, in deal order (max 4). */
   revealed: Card[];
   /** The stage currently being answered (0..3). */
   stage: number;
+  /** Inline per-stage feedback (give/drink); null between stages. */
+  stageResult: StageResult | null;
 
-  /** The guess just made (for the verdict screen), null until a guess. */
-  lastGuess: Guess | null;
-  /** The card that resolved the last guess (the 4th-flipped etc.). */
-  lastCard: Card | null;
-  /** Did the last guess survive? Drives busted vs. advance. */
-  lastCorrect: boolean | null;
+  /** Hands carried into Phase Two (mutated as cards are laid down). */
+  hands: Hands;
+
+  /** Phase Two pyramid — rows[0]=base(5 cards) .. rows[4]=apex(1 card). */
+  pyramid: PyramidRow[];
+  /** 0-based flat cursor over pyramid, bottom->top, left->right. */
+  flipIndex: number;
+
+  /** Phase Three */
+  busRiderId: string | null;
+  busCards: BusCard[];
+  /** 0-based flat cursor over the 10 bus cards. */
+  busIndex: number;
 }
 
 /* --- Actions the screens may dispatch ------------------------------------ */
@@ -95,10 +151,16 @@ export type GameAction =
   | { type: 'REMOVE_PLAYER'; id: string }
   | { type: 'RENAME_PLAYER'; id: string; name: string }
   | { type: 'START_GAME' }
-  | { type: 'BEGIN_TURN' } // leave handoff -> deal first card face-down
-  | { type: 'GUESS'; guess: Guess } // resolve the current stage
-  | { type: 'NEXT_PLAYER' } // from a verdict screen, advance the roster
-  | { type: 'RESET' }; // back to roster
+  | { type: 'BEGIN_TURN' }           // handoff → playing for the current player
+  | { type: 'GUESS'; guess: Guess }  // resolve the current stage
+  | { type: 'ADVANCE_STAGE' }        // dismiss stageResult and advance
+  | { type: 'FLIP_PYRAMID' }         // flip the current pyramid card
+  | { type: 'LAY_DOWN'; playerId: string; cardId: string; targetId: string }
+  | { type: 'NEXT_PYRAMID' }         // move flipIndex forward
+  | { type: 'FLIP_BUS' }             // flip the current bus card
+  | { type: 'NEXT_BUS' }             // move busIndex forward
+  | { type: 'PLAY_AGAIN' }           // keep roster, fresh deck, back to handoff
+  | { type: 'RESET' };               // back to roster, keep players
 
 /* =========================================================================
    Component prop contracts (so card + screen agents build to the same shape)
