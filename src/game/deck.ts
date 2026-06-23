@@ -1,4 +1,4 @@
-import { Card, Rank, Suit, RANKS, SUITS } from './types';
+import { Card, Rank, Suit, RANKS, SUITS, PYRAMID_ROW_SIZES, PyramidRow, PyramidCard } from './types';
 
 /** Map rank number to the string token used in a card id. */
 function rankToken(rank: Rank): string {
@@ -53,4 +53,42 @@ export function shuffle<T>(arr: T[], rng: () => number = Math.random): T[] {
 /** Convenience: build + shuffle a fresh 52-card deck. */
 export function freshDeck(rng?: () => number): Card[] {
   return shuffle(buildDeck(), rng);
+}
+
+/**
+ * Build a 5-row pyramid from a deck starting at cursor.
+ *
+ * rows[0] = base (PYRAMID_ROW_SIZES[0] = 5 cards, row=0, worth 1 drink)
+ * rows[4] = apex (PYRAMID_ROW_SIZES[4] = 1 card,  row=4, worth 5 drinks)
+ *
+ * Consumes exactly 15 cards from deck[cursor..cursor+14].
+ *
+ * @param deck   The shared round deck.
+ * @param cursor Index of the first card to consume.
+ * @returns      The built rows and the new cursor position.
+ */
+export function buildPyramid(
+  deck: Card[],
+  cursor: number,
+): { rows: PyramidRow[]; cursor: number } {
+  const rows: PyramidRow[] = [];
+  let cur = cursor;
+
+  for (let rowIndex = 0; rowIndex < PYRAMID_ROW_SIZES.length; rowIndex++) {
+    const size = PYRAMID_ROW_SIZES[rowIndex];
+    const row: PyramidRow = [];
+    for (let i = 0; i < size; i++) {
+      const pyramidCard: PyramidCard = {
+        card: deck[cur],
+        row: rowIndex,
+        flipped: false,
+        laidBy: [],
+      };
+      row.push(pyramidCard);
+      cur++;
+    }
+    rows.push(row);
+  }
+
+  return { rows, cursor: cur };
 }

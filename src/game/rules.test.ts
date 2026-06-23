@@ -1,13 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { resolveGuess, cardColour } from './rules';
-import { Card } from './types';
+import {
+  resolveGuess,
+  cardColour,
+  busCardDrinks,
+  rowDrinks,
+  matchingHolders,
+  determineBusRider,
+} from './rules';
+import { Card, Hands, Player } from './types';
 
 // Helpers to build test cards quickly
 function card(rank: Card['rank'], suit: Card['suit']): Card {
   return { id: `${rank}${suit[0].toUpperCase()}`, rank, suit };
 }
 
-const redCard  = card(7, 'hearts');
+const redCard   = card(7, 'hearts');
 const blackCard = card(7, 'spades');
 
 describe('cardColour', () => {
@@ -110,4 +117,164 @@ describe('stage 3 — suit', () => {
     expect(resolveGuess(3, [...pad, cClub], 'clubs')).toBe(true));
   it('wrong suit guess', () =>
     expect(resolveGuess(3, [...pad, cSpade], 'hearts')).toBe(false));
+});
+
+// ---------------------------------------------------------------------------
+describe('rowDrinks', () => {
+  it('row 0 (base) = 1 drink', () => expect(rowDrinks(0)).toBe(1));
+  it('row 1 = 2 drinks',       () => expect(rowDrinks(1)).toBe(2));
+  it('row 2 = 3 drinks',       () => expect(rowDrinks(2)).toBe(3));
+  it('row 3 = 4 drinks',       () => expect(rowDrinks(3)).toBe(4));
+  it('row 4 (apex) = 5 drinks', () => expect(rowDrinks(4)).toBe(5));
+});
+
+// ---------------------------------------------------------------------------
+describe('busCardDrinks', () => {
+  it('2  → 0 drinks', () => expect(busCardDrinks(card(2, 'spades'))).toBe(0));
+  it('3  → 0 drinks', () => expect(busCardDrinks(card(3, 'hearts'))).toBe(0));
+  it('5  → 0 drinks', () => expect(busCardDrinks(card(5, 'clubs'))).toBe(0));
+  it('10 → 0 drinks', () => expect(busCardDrinks(card(10, 'diamonds'))).toBe(0));
+  it('J(11) → 1 drink',  () => expect(busCardDrinks(card(11, 'spades'))).toBe(1));
+  it('Q(12) → 2 drinks', () => expect(busCardDrinks(card(12, 'hearts'))).toBe(2));
+  it('K(13) → 3 drinks', () => expect(busCardDrinks(card(13, 'clubs'))).toBe(3));
+  it('A(14) → 4 drinks', () => expect(busCardDrinks(card(14, 'diamonds'))).toBe(4));
+});
+
+// ---------------------------------------------------------------------------
+describe('matchingHolders', () => {
+  const alice: Player = { id: 'alice', name: 'Alice' };
+  const bob: Player   = { id: 'bob',   name: 'Bob'   };
+
+  it('returns ids of players holding a card of the given rank', () => {
+    const hands: Hands = {
+      alice: [card(7, 'hearts'), card(3, 'clubs')],
+      bob:   [card(9, 'spades')],
+    };
+    expect(matchingHolders(hands, 7)).toEqual(['alice']);
+  });
+
+  it('returns multiple ids when several players match', () => {
+    const hands: Hands = {
+      alice: [card(7, 'hearts')],
+      bob:   [card(7, 'spades')],
+    };
+    const result = matchingHolders(hands, 7);
+    expect(result).toHaveLength(2);
+    expect(result).toContain('alice');
+    expect(result).toContain('bob');
+  });
+
+  it('returns empty array when nobody holds the rank', () => {
+    const hands: Hands = {
+      alice: [card(3, 'clubs')],
+      bob:   [card(9, 'spades')],
+    };
+    expect(matchingHolders(hands, 7)).toHaveLength(0);
+  });
+
+  it('returns empty array for empty hands', () => {
+    const hands: Hands = { alice: [], bob: [] };
+    expect(matchingHolders(hands, 7)).toHaveLength(0);
+  });
+
+  it('ignores players with empty hands', () => {
+    const hands: Hands = {
+      alice: [],
+      bob:   [card(7, 'diamonds')],
+    };
+    expect(matchingHolders(hands, 7)).toEqual(['bob']);
+  });
+
+  void alice;
+  void bob;
+});
+
+// ---------------------------------------------------------------------------
+describe('determineBusRider', () => {
+  function makePlayer(id: string): Player {
+    return { id, name: id };
+  }
+
+  const alice = makePlayer('alice');
+  const bob   = makePlayer('bob');
+  const carol = makePlayer('carol');
+
+  it('returns null when all hands are empty', () => {
+    const players = [alice, bob];
+    const hands: Hands = { alice: [], bob: [] };
+    expect(determineBusRider(players, hands)).toBeNull();
+  });
+
+  it('returns null when no players', () => {
+    expect(determineBusRider([], {})).toBeNull();
+  });
+
+  it('player with most cards rides', () => {
+    const players = [alice, bob];
+    const hands: Hands = {
+      alice: [card(3, 'clubs'), card(5, 'hearts'), card(7, 'spades')],
+      bob:   [card(9, 'diamonds')],
+    };
+    expect(determineBusRider(players, hands)).toBe('alice');
+  });
+
+  it('on count tie, player with single highest card rides', () => {
+    const players = [alice, bob];
+    const hands: Hands = {
+      alice: [card(10, 'spades')],
+      bob:   [card(14, 'hearts')], // Ace is highest
+    };
+    expect(determineBusRider(players, hands)).toBe('bob');
+  });
+
+  it('on count tie, if first cards equal, compare next card', () => {
+    const players = [alice, bob];
+    const hands: Hands = {
+      alice: [card(14, 'spades'), card(5, 'clubs')],
+      bob:   [card(14, 'hearts'), card(9, 'diamonds')], // 9 > 5, bob rides
+    };
+    expect(determineBusRider(players, hands)).toBe('bob');
+  });
+
+  it('three-way count tie — highest card wins', () => {
+    const players = [alice, bob, carol];
+    const hands: Hands = {
+      alice: [card(8, 'spades')],
+      bob:   [card(13, 'clubs')],  // K = 13, highest
+      carol: [card(10, 'hearts')],
+    };
+    expect(determineBusRider(players, hands)).toBe('bob');
+  });
+
+  it('all-equal hands → earliest in seat order rides', () => {
+    const players = [alice, bob, carol];
+    // All have exactly the same rank distribution
+    const hands: Hands = {
+      alice: [card(7, 'spades')],
+      bob:   [card(7, 'hearts')],
+      carol: [card(7, 'diamonds')],
+    };
+    // alice is seat 0 — rides
+    expect(determineBusRider(players, hands)).toBe('alice');
+  });
+
+  it('ignores players with empty hands in the competition', () => {
+    const players = [alice, bob, carol];
+    const hands: Hands = {
+      alice: [],
+      bob:   [card(5, 'spades')],
+      carol: [],
+    };
+    expect(determineBusRider(players, hands)).toBe('bob');
+  });
+
+  it('count takes priority over card value', () => {
+    const players = [alice, bob];
+    const hands: Hands = {
+      alice: [card(2, 'spades'), card(2, 'hearts')], // 2 cards, low ranks
+      bob:   [card(14, 'clubs')],                    // 1 card, Ace
+    };
+    // alice has more cards → rides, even though bob's card is higher
+    expect(determineBusRider(players, hands)).toBe('alice');
+  });
 });

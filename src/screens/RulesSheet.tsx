@@ -22,38 +22,40 @@ export function RulesSheet({ onClose }: RulesSheetProps) {
           <div className={styles.section}>
             <h3 className={styles.sectionTitle}>The Deck</h3>
             <p className={styles.body}>
-              Standard 52-card deck, no jokers. The deck is shuffled fresh at the start of each player's turn.
-              Ace is high.
+              One shared 52-card deck per round — shuffled once at the start, not reshuffled between turns. Ace is high (14).
             </p>
           </div>
 
           <div className={styles.divider} aria-hidden="true" />
 
           <div className={styles.section}>
-            <h3 className={styles.sectionTitle}>The Four Stages</h3>
+            <h3 className={styles.sectionTitle}>Phase One — Building Hands</h3>
+            <p className={styles.body}>
+              Each player takes a turn answering the four stages in order. You keep all four cards as your hand — they carry into Phase Two.
+            </p>
             <ol className={styles.ruleList}>
               <li className={styles.ruleItem}>
                 <span className={styles.ruleNum}>1.</span>
                 <p className={styles.ruleText}>
-                  <strong>Red or Black</strong> — Guess the colour of the first card before it's flipped.
+                  <strong>Red or Black</strong> — Guess the colour of the first card before it's flipped. Right: give 1 drink. Wrong: drink 1.
                 </p>
               </li>
               <li className={styles.ruleItem}>
                 <span className={styles.ruleNum}>2.</span>
                 <p className={styles.ruleText}>
-                  <strong>Higher or Lower</strong> — A second card is dealt. Guess whether it's higher or lower than the first.
+                  <strong>Higher or Lower</strong> — A second card is dealt. Guess whether it ranks higher or lower than the first. Right: give 2. Wrong: drink 2.
                 </p>
               </li>
               <li className={styles.ruleItem}>
                 <span className={styles.ruleNum}>3.</span>
                 <p className={styles.ruleText}>
-                  <strong>Inside or Outside</strong> — A third card is dealt. Guess whether its rank falls strictly between the first two cards, or outside them.
+                  <strong>Inside or Outside</strong> — A third card is dealt. Guess whether its rank falls strictly between your first two cards, or outside them. Right: give 3. Wrong: drink 3.
                 </p>
               </li>
               <li className={styles.ruleItem}>
                 <span className={styles.ruleNum}>4.</span>
                 <p className={styles.ruleText}>
-                  <strong>Pick the Suit</strong> — A fourth card is dealt. Guess its suit. Get it right and you ride the bus.
+                  <strong>Pick the Suit</strong> — A fourth card is dealt. Guess its suit. Right: give 4 drinks. Wrong: drink 4.
                 </p>
               </li>
             </ol>
@@ -65,12 +67,12 @@ export function RulesSheet({ onClose }: RulesSheetProps) {
             <h3 className={styles.sectionTitle}>Tie Rules</h3>
             <div className={styles.tieNote}>
               <p className={styles.tieText}>
-                Higher or Lower — same rank is a drink.
+                Higher or Lower — same rank as the previous card is a drink.
               </p>
             </div>
             <div className={styles.tieNote} style={{ marginTop: 'var(--space-2)' }}>
               <p className={styles.tieText}>
-                Inside or Outside — landing on either card is a drink. Inside means strictly between.
+                Inside or Outside — landing exactly on either boundary card is a drink. Inside means strictly between.
               </p>
             </div>
           </div>
@@ -78,10 +80,44 @@ export function RulesSheet({ onClose }: RulesSheetProps) {
           <div className={styles.divider} aria-hidden="true" />
 
           <div className={styles.section}>
-            <h3 className={styles.sectionTitle}>Drinking</h3>
+            <h3 className={styles.sectionTitle}>Phase Two — The Pyramid</h3>
             <p className={styles.body}>
-              Miss any stage and you drink. The screen will tell you what happened and what you owe.
-              Pass the phone and the next player takes their turn.
+              15 cards arranged in a 5-4-3-2-1 pyramid, all face down. The base row (5 cards) is worth 1 drink each; the apex (1 card) is worth 5. Cards are flipped bottom to top, left to right.
+            </p>
+            <p className={styles.body}>
+              When a card is flipped, anyone holding a card of the same rank can lay it down to assign that row's drinks to any other player. Multiple lay-downs on the same pyramid card are allowed — each is its own assignment.
+            </p>
+            <p className={styles.body}>
+              Strategy: saving your matching cards costs you — whoever holds the most cards at the end of Phase Two rides the bus.
+            </p>
+          </div>
+
+          <div className={styles.divider} aria-hidden="true" />
+
+          <div className={styles.section}>
+            <h3 className={styles.sectionTitle}>Phase Three — Riding the Bus</h3>
+            <p className={styles.body}>
+              The player with the most cards remaining rides the bus. Ties are broken by highest card, then next-highest, then seat order.
+            </p>
+            <p className={styles.body}>
+              The rider flips 10 cards one at a time. Face cards and aces cost drinks:
+            </p>
+            <div className={styles.tieNote}>
+              <p className={styles.tieText}>
+                Jack = 1 drink · Queen = 2 · King = 3 · Ace = 4
+              </p>
+            </div>
+            <p className={styles.body} style={{ marginTop: 'var(--space-3)' }}>
+              Number cards (2–10) do nothing. The game ends after the 10th card.
+            </p>
+          </div>
+
+          <div className={styles.divider} aria-hidden="true" />
+
+          <div className={styles.section}>
+            <h3 className={styles.sectionTitle}>If Everyone Empties Their Hand</h3>
+            <p className={styles.body}>
+              If all players lay down every card during the pyramid, nobody rides the bus. The table cleared out — that's a win.
             </p>
           </div>
         </div>

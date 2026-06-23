@@ -235,3 +235,68 @@
 .quitBtn:active {
   color: var(--crimson);
 }
+
+/* ---- Result banner (inline stage feedback) ---- */
+
+.resultBanner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.resultCorrect {
+  font-family: var(--font-body);
+  font-size: var(--t-lead);
+  font-weight: var(--w-semibold);
+  color: var(--brass);
+  text-align: center;
+  margin: 0;
+}
+
+.resultWrong {
+  font-family: var(--font-body);
+  font-size: var(--t-lead);
+  font-weight: var(--w-semibold);
+  color: var(--crimson);
+  text-align: center;
+  margin: 0;
+}
+
+.resultCardName {
+  font-family: var(--font-body);
+  font-size: var(--t-body);
+  color: var(--ivory-soft);
+  text-align: center;
+  margin: 0;
+}
+
+.advanceBtn {
+  min-height: var(--tap-min);
+  width: 100%;
+  padding: 0 var(--space-5);
+  font-family: var(--font-body);
+  font-size: var(--t-lead);
+  font-weight: var(--w-semibold);
+  color: var(--ink);
+  background: var(--ivory);
+  border: 2px solid var(--brass);
+  border-radius: var(--radius-control);
+  box-shadow: 0 2px 0 var(--brass-dim), 0 4px 12px var(--shadow-cast);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);
+}
+
+.advanceBtn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--brass-dim);
+}
+
+.advanceBtn:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px var(--brass-glow), 0 2px 0 var(--brass-dim);
+}

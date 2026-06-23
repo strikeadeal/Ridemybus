@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildDeck, shuffle, freshDeck } from './deck';
-import { SUITS, RANKS } from './types';
+import { buildDeck, buildPyramid, shuffle, freshDeck } from './deck';
+import { SUITS, RANKS, PYRAMID_ROW_SIZES } from './types';
 
 describe('buildDeck', () => {
   it('produces exactly 52 cards', () => {
@@ -117,5 +117,88 @@ describe('freshDeck', () => {
     const deck = freshDeck(rng);
     expect(deck).toHaveLength(52);
     expect(counter).toBeGreaterThan(0);
+  });
+});
+
+describe('buildPyramid', () => {
+  it('consumes exactly 15 cards from the deck', () => {
+    const deck = freshDeck();
+    const { cursor } = buildPyramid(deck, 0);
+    expect(cursor).toBe(15);
+  });
+
+  it('advances cursor by 15 when starting at offset', () => {
+    const deck = freshDeck();
+    const startCursor = 10;
+    const { cursor } = buildPyramid(deck, startCursor);
+    expect(cursor).toBe(startCursor + 15);
+  });
+
+  it('builds 5 rows', () => {
+    const deck = freshDeck();
+    const { rows } = buildPyramid(deck, 0);
+    expect(rows).toHaveLength(5);
+  });
+
+  it('row sizes match PYRAMID_ROW_SIZES (5/4/3/2/1)', () => {
+    const deck = freshDeck();
+    const { rows } = buildPyramid(deck, 0);
+    for (let i = 0; i < PYRAMID_ROW_SIZES.length; i++) {
+      expect(rows[i]).toHaveLength(PYRAMID_ROW_SIZES[i]);
+    }
+  });
+
+  it('rows[0] is the base with row=0', () => {
+    const deck = freshDeck();
+    const { rows } = buildPyramid(deck, 0);
+    for (const card of rows[0]) {
+      expect(card.row).toBe(0);
+    }
+  });
+
+  it('rows[4] is the apex with row=4', () => {
+    const deck = freshDeck();
+    const { rows } = buildPyramid(deck, 0);
+    expect(rows[4]).toHaveLength(1);
+    expect(rows[4][0].row).toBe(4);
+  });
+
+  it('each card has the correct row index', () => {
+    const deck = freshDeck();
+    const { rows } = buildPyramid(deck, 0);
+    for (let ri = 0; ri < rows.length; ri++) {
+      for (const cell of rows[ri]) {
+        expect(cell.row).toBe(ri);
+      }
+    }
+  });
+
+  it('all cards start flipped=false with empty laidBy', () => {
+    const deck = freshDeck();
+    const { rows } = buildPyramid(deck, 0);
+    for (const row of rows) {
+      for (const cell of row) {
+        expect(cell.flipped).toBe(false);
+        expect(cell.laidBy).toHaveLength(0);
+      }
+    }
+  });
+
+  it('cards come from deck at cursor position in order', () => {
+    const deck = buildDeck(); // unshuffled, deterministic
+    const startCursor = 5;
+    const { rows } = buildPyramid(deck, startCursor);
+    // Collect all cards from the pyramid in row order
+    const pyramidCards = rows.flatMap((row) => row.map((cell) => cell.card));
+    for (let i = 0; i < 15; i++) {
+      expect(pyramidCards[i].id).toBe(deck[startCursor + i].id);
+    }
+  });
+
+  it('all pyramid card ids are unique', () => {
+    const deck = freshDeck();
+    const { rows } = buildPyramid(deck, 0);
+    const ids = rows.flatMap((row) => row.map((cell) => cell.card.id));
+    expect(new Set(ids).size).toBe(15);
   });
 });

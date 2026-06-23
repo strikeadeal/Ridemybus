@@ -2,6 +2,7 @@
 
 // Types & constants (re-exported from types.ts for convenience)
 export type {
+  BusCard,
   Card,
   CardProps,
   Colour,
@@ -9,22 +10,42 @@ export type {
   GameAction,
   GameState,
   Guess,
+  Hands,
   HighLowGuess,
   InsideOutsideGuess,
+  LaidCard,
   Phase,
   Player,
+  PyramidCard,
+  PyramidRow,
   Rank,
   StageId,
+  StageResult,
   Suit,
   SuitGuess,
 } from './types';
-export { RANKS, STAGE_LABEL, STAGE_ORDER, SUITS } from './types';
+export {
+  BUS_CARD_COUNT,
+  PYRAMID_ROW_SIZES,
+  RANKS,
+  STAGE_DRINKS,
+  STAGE_LABEL,
+  STAGE_ORDER,
+  SUITS,
+} from './types';
 
 // Deck utilities
-export { buildDeck, freshDeck, shuffle } from './deck';
+export { buildDeck, buildPyramid, freshDeck, shuffle } from './deck';
 
 // Rules
-export { cardColour, resolveGuess } from './rules';
+export {
+  busCardDrinks,
+  cardColour,
+  determineBusRider,
+  matchingHolders,
+  resolveGuess,
+  rowDrinks,
+} from './rules';
 
 // Reducer
 export { gameReducer, initialState } from './reducer';
