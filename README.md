@@ -39,8 +39,8 @@ deal.
 ### Phase One — Deal your hand
 
 Each player takes the phone and answers four stages in turn. Every card dealt
-stays in their hand — four cards each. A right call lets you **give** that many
-drinks; a wrong call means you **drink** them — but you keep the card either way.
+stays in their hand — four cards each. A right call lets you **give** a drink; a
+wrong call means you **drink** one — but you keep the card either way.
 
 1. **Red or Black** — call the colour of the first card before it's flipped.
 2. **Higher or Lower** — is the next card higher or lower than the first?
