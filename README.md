@@ -102,8 +102,8 @@ network at play time.
 
 **Signature.** The card reveal: a brass-engraved house-deck back dealt on the
 felt, flipped with a weighted 3D `rotateY` and a soft cast shadow. The boldness
-is spent here; everything around it stays quiet — flat felt, a thin brass rail,
-brass-edged ivory buttons.
+is spent here; everything around it stays quiet — flat felt and brass-edged
+ivory buttons.
 
 **Motion.** Deliberate flips and deals via CSS 3D transforms, all collapsed to
 near-zero under `prefers-reduced-motion`.
@@ -121,7 +121,7 @@ src/
   game/        pure deck / rules / reducer + Vitest tests
   components/  Card, CardTable (the signature), StageTrack, Choice, Pyramid, Hand
   screens/     Roster, Game, Pyramid, Bus, GameOver, RulesSheet
-  App.tsx      routes screens by game phase; renders the brass rail
+  App.tsx      routes screens by game phase
 scripts/
   generate-icons.mjs   regenerates PWA/iOS icons + splash from the source SVG
 ```

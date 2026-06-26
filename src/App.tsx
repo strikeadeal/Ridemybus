@@ -74,8 +74,6 @@ export function App() {
       )}
 
       {rulesOpen && <RulesSheet onClose={closeRules} />}
-
-      <div className="frame" aria-hidden="true" />
     </>
   );
 }
