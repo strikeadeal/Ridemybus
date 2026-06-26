@@ -270,7 +270,7 @@ describe('GUESS — stage mechanics', () => {
     expect(s3.dealCursor).toBe(1);      // unchanged
   });
 
-  it('STAGE_DRINKS: highLow = 2, insideOutside = 3, suit = 4', () => {
+  it('STAGE_DRINKS: every Phase One stage is worth 1 drink', () => {
     // highLow stage
     let s = stateWithKnownDeck(knownDeck);
     s = dispatch(s,
@@ -278,21 +278,21 @@ describe('GUESS — stage mechanics', () => {
       { type: 'ADVANCE_STAGE' },
       { type: 'GUESS', guess: 'higher' },
     );
-    expect(s.stageResult!.drinks).toBe(2);
+    expect(s.stageResult!.drinks).toBe(1);
 
     // insideOutside stage
     s = dispatch(s,
       { type: 'ADVANCE_STAGE' },
       { type: 'GUESS', guess: 'inside' },
     );
-    expect(s.stageResult!.drinks).toBe(3);
+    expect(s.stageResult!.drinks).toBe(1);
 
     // suit stage
     s = dispatch(s,
       { type: 'ADVANCE_STAGE' },
       { type: 'GUESS', guess: 'hearts' },
     );
-    expect(s.stageResult!.drinks).toBe(4);
+    expect(s.stageResult!.drinks).toBe(1);
   });
 });
 

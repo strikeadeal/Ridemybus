@@ -40,12 +40,12 @@ export const STAGE_LABEL: Record<StageId, string> = {
   suit: 'Pick the Suit',
 };
 
-/** Drinks assigned per stage when the player is correct (giver assigns) or wrong (drinker drinks). */
+/** Every Phase One stage is worth exactly 1 drink — give it on a correct call, drink it on a wrong one. */
 export const STAGE_DRINKS: Record<StageId, number> = {
   colour: 1,
-  highLow: 2,
-  insideOutside: 3,
-  suit: 4,
+  highLow: 1,
+  insideOutside: 1,
+  suit: 1,
 };
 
 /* --- A guess is one of these, depending on the stage --------------------- */

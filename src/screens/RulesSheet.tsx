@@ -43,19 +43,19 @@ export function RulesSheet({ onClose }: RulesSheetProps) {
               <li className={styles.ruleItem}>
                 <span className={styles.ruleNum}>2.</span>
                 <p className={styles.ruleText}>
-                  <strong>Higher or Lower</strong> — A second card is dealt. Guess whether it ranks higher or lower than the first. Right: give 2. Wrong: drink 2.
+                  <strong>Higher or Lower</strong> — A second card is dealt. Guess whether it ranks higher or lower than the first. Right: give 1 drink. Wrong: drink 1.
                 </p>
               </li>
               <li className={styles.ruleItem}>
                 <span className={styles.ruleNum}>3.</span>
                 <p className={styles.ruleText}>
-                  <strong>Inside or Outside</strong> — A third card is dealt. Guess whether its rank falls strictly between your first two cards, or outside them. Right: give 3. Wrong: drink 3.
+                  <strong>Inside or Outside</strong> — A third card is dealt. Guess whether its rank falls strictly between your first two cards, or outside them. Right: give 1 drink. Wrong: drink 1.
                 </p>
               </li>
               <li className={styles.ruleItem}>
                 <span className={styles.ruleNum}>4.</span>
                 <p className={styles.ruleText}>
-                  <strong>Pick the Suit</strong> — A fourth card is dealt. Guess its suit. Right: give 4 drinks. Wrong: drink 4.
+                  <strong>Pick the Suit</strong> — A fourth card is dealt. Guess its suit. Right: give 1 drink. Wrong: drink 1.
                 </p>
               </li>
             </ol>
