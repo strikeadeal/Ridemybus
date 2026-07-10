@@ -17,12 +17,28 @@ import {
   parseJson,
   roomErrorResponse,
 } from './http';
+import { emitTelemetry, roomHash } from './telemetry';
 
 export { RoomObject } from './room/RoomObject';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LENGTH = 6;
 const CODE_ALLOCATION_ATTEMPTS = 8;
+const WINDOW_MS = 60_000;
+const buckets = new Map<string, { startedAt: number; count: number }>();
+
+function enforceRateLimit(request: Request, route: string, limit: number): void {
+  const address = (request.headers.get('cf-connecting-ip') ?? 'unknown').slice(0, 48);
+  const key = `${route}:${address}`;
+  const now = Date.now();
+  const bucket = buckets.get(key);
+  if (!bucket || now - bucket.startedAt >= WINDOW_MS) {
+    buckets.set(key, { startedAt: now, count: 1 });
+    return;
+  }
+  bucket.count += 1;
+  if (bucket.count > limit + 5) throw new HttpError(429, 'ACTION_FORBIDDEN');
+}
 
 function roomCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH));
@@ -43,17 +59,20 @@ async function readInternal<T>(response: Response, schema: { parse(value: unknow
 }
 
 async function create(request: Request, env: Env, origin: string): Promise<Response> {
+  enforceRateLimit(request, 'create', 20);
   const input = await parseJson(request, CreateRoomRequestSchema);
   for (let attempt = 0; attempt < CODE_ALLOCATION_ATTEMPTS; attempt += 1) {
     const code = roomCode();
     const response = await objectFor(env, code).fetch('https://room.internal/initialize', {
-      method: 'POST', body: JSON.stringify({ ...input, roomCode: code }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...input, roomCode: code }),
     });
     if (response.status === 409) {
       const collision = RoomErrorResponseSchema.safeParse(await response.clone().json());
       if (collision.success && collision.data.code === 'CODE_IN_USE') continue;
     }
-    return json(await readInternal(response, CreateRoomResponseSchema), 201, origin);
+    const result = await readInternal(response, CreateRoomResponseSchema);
+    emitTelemetry({ event: 'room_created', roomHash: await roomHash(result.roomCode), seatCount: result.view.seats.length });
+    return json(result, 201, origin);
   }
   throw new HttpError(503, 'SERVER_UNAVAILABLE');
 }
@@ -95,14 +114,18 @@ async function route(request: Request, env: Env): Promise<Response> {
     const code = normalizedCode(match[1]);
     const stub = objectFor(env, code);
     if (match[2] === 'join') {
+      enforceRateLimit(request, 'join', 60);
       const input = await parseJson(request, JoinRoomRequestSchema);
       const response = await stub.fetch('https://room.internal/join', {
-        method: 'POST', body: JSON.stringify({ ...input, roomCode: code }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...input, roomCode: code }),
       });
-      return json(await readInternal(response, JoinRoomResponseSchema), 201, origin);
+      const result = await readInternal(response, JoinRoomResponseSchema);
+      emitTelemetry({ event: 'room_joined', roomHash: await roomHash(code), seatCount: result.view.seats.length });
+      return json(result, 201, origin);
     }
+    enforceRateLimit(request, 'ticket', 120);
     const response = await stub.fetch('https://room.internal/ticket', {
-      method: 'POST', body: JSON.stringify({ reconnectToken: bearerToken(request), roomCode: code }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reconnectToken: bearerToken(request), roomCode: code }),
     });
     return json(await readInternal(response, SocketTicketResponseSchema), 200, origin);
   } catch (error) {
@@ -112,6 +135,11 @@ async function route(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request, env): Promise<Response> {
-    return route(request, env);
+    const started = performance.now();
+    const response = await route(request, env);
+    if (response.status === 101) return response;
+    const headers = new Headers(response.headers);
+    headers.set('server-timing', `total;dur=${(performance.now() - started).toFixed(1)}`);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   },
 } satisfies ExportedHandler<Env>;

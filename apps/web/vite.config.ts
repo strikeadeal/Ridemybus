@@ -1,8 +1,16 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const production = mode === 'production';
+  if (production && (!env.VITE_ROOM_API_URL || !env.VITE_ROOM_CONNECT_ORIGINS)) {
+    throw new Error('VITE_ROOM_API_URL and VITE_ROOM_CONNECT_ORIGINS are required for production builds');
+  }
+  process.env.VITE_ROOM_API_URL ||= 'http://127.0.0.1:8787';
+  process.env.VITE_ROOM_CONNECT_ORIGINS ||= 'http://127.0.0.1:8787 ws://127.0.0.1:8787';
+  return {
   // Served from a GitHub Pages project subpath: strikeadeal.github.io/Ridemybus/
   // Change this (and the manifest start_url/scope below) if the host path differs.
   base: '/Ridemybus/',
@@ -10,6 +18,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
+      injectRegister: false,
 
       // Statically include icons and splash screens in the precache
       includeAssets: [
@@ -92,4 +101,5 @@ export default defineConfig({
       },
     }),
   ],
+  };
 });

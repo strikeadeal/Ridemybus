@@ -1,12 +1,13 @@
 import {
   CommandEnvelopeSchema, ServerMessageSchema, type CommandEnvelope, type ServerMessage,
 } from '@ridemybus/protocol';
-import type { OnlineApi } from './api';
+import type { RoomErrorCode } from '@ridemybus/protocol';
+import { OnlineApiError, type OnlineApi } from './api';
 import type { SavedRoomSession } from './sessionStore';
 
 export type RoomSocketStatus = 'connecting' | 'connected' | 'reconnecting' | 'closed';
 export class RoomSocketError extends Error {
-  constructor(public readonly code: 'INVALID_MESSAGE' | 'SERVER_UNAVAILABLE') { super(code); this.name = 'RoomSocketError'; }
+  constructor(public readonly code: RoomErrorCode) { super(code); this.name = 'RoomSocketError'; }
 }
 export interface RoomSocketCallbacks {
   onStatus(status: RoomSocketStatus): void;
@@ -57,9 +58,15 @@ export class RoomSocket {
       socket.addEventListener('message', event => this.handleFrame(socket, event.data));
       socket.addEventListener('close', () => { if (socket !== this.socket || this.stopped) return; this.socket = null; this.scheduleRetry(); });
       socket.addEventListener('error', () => { if (socket === this.socket) socket.close(); });
-    } catch {
+    } catch (error) {
       if (!this.stopped && generation === this.generation) {
-        this.callbacks?.onError(new RoomSocketError('SERVER_UNAVAILABLE'));
+        const code = error instanceof OnlineApiError ? error.code as RoomErrorCode : 'SERVER_UNAVAILABLE';
+        this.callbacks?.onError(new RoomSocketError(code));
+        if (code === 'ROOM_EXPIRED' || code === 'CLIENT_UPDATE_REQUIRED' || code === 'INVALID_CREDENTIAL' || code === 'ROOM_LOCKED' || code === 'ROOM_NOT_FOUND') {
+          this.stopped = true;
+          this.callbacks?.onStatus('closed');
+          return;
+        }
         this.scheduleRetry();
       }
     }

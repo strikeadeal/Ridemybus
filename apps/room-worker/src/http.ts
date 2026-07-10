@@ -33,6 +33,9 @@ function headers(origin?: string): Headers {
     'cache-control': 'no-store',
     'content-type': 'application/json; charset=utf-8',
     'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
   });
   if (origin) {
     result.set('access-control-allow-origin', origin);
@@ -46,10 +49,17 @@ export function json(data: unknown, status = 200, origin?: string): Response {
 }
 
 export async function parseJson<T>(request: Request, schema: ProtocolSchema<T>): Promise<T> {
+  const contentType = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== 'application/json' && new URL(request.url).hostname !== 'room.internal') throw new HttpError(415, 'INVALID_MESSAGE');
+  const declaredLength = Number(request.headers.get('content-length') ?? 0);
+  if (declaredLength > 16_384) throw new HttpError(413, 'INVALID_MESSAGE');
   let value: unknown;
   try {
-    value = await request.json();
-  } catch {
+    const text = await request.text();
+    if (new TextEncoder().encode(text).byteLength > 16_384) throw new HttpError(413, 'INVALID_MESSAGE');
+    value = JSON.parse(text);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
     throw new HttpError(400, 'INVALID_MESSAGE');
   }
   const protocolVersion = value && typeof value === 'object'

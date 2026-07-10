@@ -21,6 +21,7 @@ import { loadRoom, renewRoomExpiry, saveRoom, TOMBSTONE_TTL_MS } from './persist
 import { projectRoom } from './projection';
 import { applyRoomCommand } from './commands';
 import type { StoredRoom } from './state';
+import { emitTelemetry, roomHash } from '../telemetry';
 
 const InitializeSchema = CreateRoomRequestSchema.extend({ roomCode: RoomCodeSchema }).strict();
 const JoinSchema = JoinRoomRequestSchema.extend({ roomCode: RoomCodeSchema }).strict();
@@ -117,10 +118,14 @@ export class RoomObject extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [`seat:${consumed.seatId}`]);
     await this.scheduleNextAlarm(updated);
     await this.broadcast(updated);
+    emitTelemetry({ event: 'socket_opened', roomHash: await roomHash(updated.code), seatCount: updated.seats.length, connectionCount: this.ctx.getWebSockets().length });
     return new Response(null, { status: 101, webSocket: client });
   }
 
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const byteLength = typeof message === 'string' ? new TextEncoder().encode(message).byteLength : message.byteLength;
+    if (byteLength > 16_384) { socket.close(1009, 'Message too large'); return; }
+    const started = performance.now();
     const attachment = this.attachment(socket);
     const room = await loadRoom(this.ctx.storage);
     if (!attachment || !room || room.status === 'expired') return socket.close(1011, 'Room unavailable');
@@ -140,9 +145,11 @@ export class RoomObject extends DurableObject<Env> {
     if (result.ok) {
       this.send(socket, { type: 'ack', protocolVersion: MESSAGE_PROTOCOL_VERSION, clientCommandId: parsed.data.clientCommandId, revision: result.revision });
       if (!result.duplicate) await this.broadcast(result.room);
+      emitTelemetry({ event: 'command_accepted', roomHash: await roomHash(result.room.code), revision: result.revision, latencyMs: performance.now() - started, seatCount: result.room.seats.length, connectionCount: this.ctx.getWebSockets().length });
     } else {
       this.send(socket, { type: 'error', protocolVersion: MESSAGE_PROTOCOL_VERSION, clientCommandId: parsed.data.clientCommandId,
         code: result.code, message: result.message, view: projectRoom(result.room, attachment.seatId, Date.now()) });
+      emitTelemetry({ event: 'command_rejected', roomHash: await roomHash(result.room.code), revision: result.room.revision, latencyMs: performance.now() - started, code: result.code, seatCount: result.room.seats.length, connectionCount: this.ctx.getWebSockets().length });
     }
   }
 
@@ -161,6 +168,7 @@ export class RoomObject extends DurableObject<Env> {
     await saveRoom(this.ctx.storage, updated);
     await this.scheduleNextAlarm(updated);
     await this.broadcast(updated);
+    emitTelemetry({ event: 'socket_closed', roomHash: await roomHash(updated.code), seatCount: updated.seats.length, connectionCount: this.ctx.getWebSockets().length });
   }
 
   private send(socket: WebSocket, value: unknown): void { socket.send(JSON.stringify(ServerMessageSchema.parse(value))); }
@@ -195,6 +203,7 @@ export class RoomObject extends DurableObject<Env> {
     if (room.status !== 'expired' && now >= room.expiresAt) {
       const expired = expireRoom(room, now);
       await saveRoom(this.ctx.storage, expired);
+      emitTelemetry({ event: 'room_expired', roomHash: await roomHash(room.code), revision: room.revision });
       for (const socket of this.ctx.getWebSockets()) socket.close(4004, 'Room expired');
       await this.scheduleNextAlarm(expired);
       return;

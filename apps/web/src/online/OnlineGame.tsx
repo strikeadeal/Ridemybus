@@ -6,7 +6,7 @@ import { PyramidScreen } from '../screens/PyramidScreen';
 import { BusScreen } from '../screens/BusScreen';
 import { GameOverScreen } from '../screens/GameOverScreen';
 import { RulesSheet } from '../screens/RulesSheet';
-import styles from './OnlineGame.module.css';
+import { ConnectionOverlay } from '../screens/ConnectionOverlay';
 
 export interface OnlineGameProps {
   view: RoomView;
@@ -70,21 +70,9 @@ export function OnlineGame({ view, command, onLeave, pendingActions = [], connec
       break;
   }
 
-  const disconnected = connectionStatus !== 'connected';
-  const blocked = view.pause.active && view.pause.mode === 'blocked';
   return <>
     {screen}
-    {(disconnected || blocked) && (
-      <div className={styles.connectionOverlay} role="status" aria-live="polite">
-        <div className={styles.connectionCard}>
-          <p className={styles.connectionTitle}>{blocked ? 'Game paused' : 'Reconnecting…'}</p>
-          <p className={styles.connectionCopy}>
-            {blocked ? 'Waiting for everyone to return to the table.' : 'Your latest table is still here. Actions resume once connected.'}
-          </p>
-          {actions.endRound && <button type="button" className={styles.endRound} disabled={disabledActions.includes('end_round')} onClick={actions.endRound}>End round</button>}
-        </div>
-      </div>
-    )}
+    <ConnectionOverlay view={view} connectionStatus={connectionStatus} onEndRound={actions.endRound} />
     {rulesOpen && <RulesSheet onClose={() => setRulesOpen(false)} />}
   </>;
 }
