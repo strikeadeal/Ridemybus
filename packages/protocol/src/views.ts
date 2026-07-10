@@ -70,13 +70,45 @@ export const PlayingGameViewSchema = z.object({
   ownHand: z.array(CardSchema).max(4),
 }).strict();
 
+const PyramidRowsViewSchema = z.tuple([
+  z.array(PyramidCardViewSchema).length(5),
+  z.array(PyramidCardViewSchema).length(4),
+  z.array(PyramidCardViewSchema).length(3),
+  z.array(PyramidCardViewSchema).length(2),
+  z.array(PyramidCardViewSchema).length(1),
+]);
+
 export const PyramidGameViewSchema = z.object({
   phase: z.literal('pyramid'),
   players: z.array(PlayerViewSchema).min(1).max(6),
   hands: z.record(IdSchema, z.array(CardSchema).max(4)),
-  pyramid: z.array(z.array(PyramidCardViewSchema)).length(5),
+  pyramid: PyramidRowsViewSchema,
   flipIndex: z.number().int().min(0).max(15),
-}).strict();
+}).strict().superRefine((view, context) => {
+  const playerIds = view.players.map(player => player.id);
+  const uniquePlayerIds = new Set(playerIds);
+  const handIds = Object.keys(view.hands);
+
+  if (uniquePlayerIds.size !== playerIds.length) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Player IDs must be unique.',
+      path: ['players'],
+    });
+  }
+
+  if (
+    handIds.length !== uniquePlayerIds.size
+    || handIds.some(handId => !uniquePlayerIds.has(handId))
+    || playerIds.some(playerId => !(playerId in view.hands))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Hand keys must match player IDs.',
+      path: ['hands'],
+    });
+  }
+});
 
 export const BusGameViewSchema = z.object({
   phase: z.literal('bus'),
@@ -110,7 +142,34 @@ export const RoomViewSchema = z.object({
   pause: PauseViewSchema,
   allowedActions: z.array(AllowedActionSchema),
   game: GameViewSchema.nullable(),
-}).strict();
+}).strict().superRefine((view, context) => {
+  if (view.game?.phase !== 'playing') return;
+
+  const { cards, revealedCount } = view.game;
+  if (view.selfSeatId !== view.game.activePlayerId) {
+    cards.forEach((card, index) => {
+      if (card !== null) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Spectator card slots must be hidden.',
+          path: ['game', 'cards', index],
+        });
+      }
+    });
+    return;
+  }
+
+  cards.forEach((card, index) => {
+    const shouldBeRevealed = index < revealedCount;
+    if ((shouldBeRevealed && card === null) || (!shouldBeRevealed && card !== null)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Active-player card slots must match revealedCount.',
+        path: ['game', 'cards', index],
+      });
+    }
+  });
+});
 
 export type SeatView = z.infer<typeof SeatViewSchema>;
 export type PauseView = z.infer<typeof PauseViewSchema>;

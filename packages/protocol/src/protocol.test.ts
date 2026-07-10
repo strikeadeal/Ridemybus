@@ -1,11 +1,67 @@
 import { describe, expect, it } from 'vitest';
 import {
   CommandEnvelopeSchema,
+  BusGameViewSchema,
   CreateRoomRequestSchema,
   PyramidCardViewSchema,
+  PyramidGameViewSchema,
   PROTOCOL_VERSION,
   RoomErrorCodeSchema,
+  RoomViewSchema,
 } from './index';
+
+const aceOfSpades = { id: 'AS', rank: 14 as const, suit: 'spades' as const };
+
+function playingRoom(selfSeatId: string, cards: (typeof aceOfSpades | null)[], revealedCount: number) {
+  return {
+    protocolVersion: PROTOCOL_VERSION,
+    roomCode: 'ABC234',
+    revision: 4,
+    status: 'active',
+    selfSeatId,
+    hostSeatId: 'seat-1',
+    seats: [
+      { id: 'seat-1', name: 'Alice', connected: true },
+      { id: 'seat-2', name: 'Bob', connected: true },
+    ],
+    pause: { active: false, mode: 'grace', offlineSeatIds: [] },
+    allowedActions: [],
+    game: {
+      phase: 'playing',
+      activePlayerId: 'seat-1',
+      activePlayerName: 'Alice',
+      stage: 0,
+      stageId: 'colour',
+      cards,
+      revealedCount,
+      stageResult: null,
+      ownHand: [],
+    },
+  };
+}
+
+function hiddenPyramidCard(row: number) {
+  return { card: null, row, flipped: false, laidBy: [] };
+}
+
+function pyramidView() {
+  return {
+    phase: 'pyramid',
+    players: [
+      { id: 'seat-1', name: 'Alice' },
+      { id: 'seat-2', name: 'Bob' },
+    ],
+    hands: { 'seat-1': [], 'seat-2': [] },
+    pyramid: [
+      Array.from({ length: 5 }, () => hiddenPyramidCard(0)),
+      Array.from({ length: 4 }, () => hiddenPyramidCard(1)),
+      Array.from({ length: 3 }, () => hiddenPyramidCard(2)),
+      Array.from({ length: 2 }, () => hiddenPyramidCard(3)),
+      [hiddenPyramidCard(4)],
+    ],
+    flipIndex: 0,
+  };
+}
 
 describe('room protocol', () => {
   it('parses a versioned guess command', () => {
@@ -58,6 +114,75 @@ describe('room protocol', () => {
         card: { id: 'AS', rank: 14, suit: 'spades' },
         targetId: 'seat-2',
       }],
+    })).toThrow();
+  });
+
+  it('rejects a card identity leaked to a playing spectator', () => {
+    expect(() => RoomViewSchema.parse(playingRoom(
+      'seat-2',
+      [aceOfSpades, null, null, null],
+      1,
+    ))).toThrow();
+  });
+
+  it('rejects active-player cards that disagree with revealedCount', () => {
+    expect(() => RoomViewSchema.parse(playingRoom(
+      'seat-1',
+      [aceOfSpades, null, null, null],
+      2,
+    ))).toThrow();
+  });
+
+  it('accepts owner and spectator cards consistent with revealedCount', () => {
+    expect(RoomViewSchema.parse(playingRoom(
+      'seat-1',
+      [aceOfSpades, null, null, null],
+      1,
+    )).game?.phase).toBe('playing');
+    expect(RoomViewSchema.parse(playingRoom(
+      'seat-2',
+      [null, null, null, null],
+      1,
+    )).game?.phase).toBe('playing');
+  });
+
+  it('rejects a pyramid view with no player hands', () => {
+    expect(() => PyramidGameViewSchema.parse({
+      ...pyramidView(),
+      hands: {},
+    })).toThrow();
+  });
+
+  it('rejects a pyramid view with a missing player hand', () => {
+    expect(() => PyramidGameViewSchema.parse({
+      ...pyramidView(),
+      hands: { 'seat-1': [] },
+    })).toThrow();
+  });
+
+  it('rejects a pyramid view with an extra player hand', () => {
+    expect(() => PyramidGameViewSchema.parse({
+      ...pyramidView(),
+      hands: { 'seat-1': [], 'seat-2': [], 'seat-3': [] },
+    })).toThrow();
+  });
+
+  it('rejects a pyramid view with the wrong row length', () => {
+    const view = pyramidView();
+    view.pyramid[0].pop();
+    expect(() => PyramidGameViewSchema.parse(view)).toThrow();
+  });
+
+  it('accepts an exact pyramid snapshot with every player hand', () => {
+    expect(PyramidGameViewSchema.parse(pyramidView()).phase).toBe('pyramid');
+  });
+
+  it('rejects a bus view without exactly ten cards', () => {
+    expect(() => BusGameViewSchema.parse({
+      phase: 'bus',
+      rider: { id: 'seat-1', name: 'Alice' },
+      busCards: Array.from({ length: 9 }, () => ({ card: null, flipped: false })),
+      busIndex: 0,
     })).toThrow();
   });
 });
