@@ -6,13 +6,17 @@ import { LobbyScreen } from '../screens/LobbyScreen';
 import { createOnlineApi, type OnlineApi } from './api';
 import type { OnlineRoute } from './routes';
 import { loadSession, saveSession, type SavedRoomSession } from './sessionStore';
-import { useOnlineRoom } from './useOnlineRoom';
+import { useOnlineRoom, type OnlineRoomState } from './useOnlineRoom';
 import styles from './OnlineApp.module.css';
 
 export interface OnlineAppProps {
   initialRoute: OnlineRoute;
   onExit: () => void;
   api?: OnlineApi;
+}
+
+export function canSendLobbyCommands(room: Pick<OnlineRoomState, 'status' | 'view'>): boolean {
+  return room.status === 'connected' && room.view !== null;
 }
 
 function errorMessage(issue: unknown): string {
@@ -61,7 +65,7 @@ function ConnectedRoom({ session, initialView, api, onExit }: { session: SavedRo
   const view = room.view ?? initialView;
   function leave() { onExit(); }
 
-  if (view?.status === 'lobby') return <LobbyScreen view={view} command={room.command} commandsEnabled={room.view !== null} onLeave={leave} />;
+  if (view?.status === 'lobby') return <LobbyScreen view={view} command={room.command} commandsEnabled={canSendLobbyCommands(room)} onLeave={leave} />;
   return <main className={styles.root}>
     <p className={styles.eyebrow}>Remote table</p>
     <h1 className={styles.title}>{room.status === 'connected' ? `Room ${session.roomCode}` : `Connecting to ${session.roomCode}`}</h1>

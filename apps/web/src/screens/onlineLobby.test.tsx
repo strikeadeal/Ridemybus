@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RoomView } from '@ridemybus/protocol';
 import type { OnlineApi } from '../online/api';
-import { OnlineApp } from '../online/OnlineApp';
+import { canSendLobbyCommands, OnlineApp } from '../online/OnlineApp';
 import { loadSession, saveSession } from '../online/sessionStore';
 import { LobbyScreen } from './LobbyScreen';
 
@@ -99,6 +99,11 @@ describe('online room setup', () => {
 });
 
 describe('lobby', () => {
+  it('blocks commands while reconnecting even when the last snapshot remains visible', () => {
+    expect(canSendLobbyCommands({ status: 'reconnecting', view: hostView() })).toBe(false);
+    expect(canSendLobbyCommands({ status: 'connected', view: hostView() })).toBe(true);
+  });
+
   it('shows host controls only when allowed by the snapshot', () => {
     render(<LobbyScreen view={hostView({ selfSeatId: 'seat-guest', allowedActions: ['rename_self'] })} command={vi.fn()} onLeave={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /start game/i })).not.toBeInTheDocument();
