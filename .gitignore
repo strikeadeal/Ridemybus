@@ -4,5 +4,13 @@ dist-ssr
 *.local
 .DS_Store
 .vite
+playwright-report
+test-results
+
+# Local Cloudflare Worker state and generated bundles
+.wrangler
+apps/room-worker/dist
 
 *.tsbuildinfo
+
+.worktrees/
