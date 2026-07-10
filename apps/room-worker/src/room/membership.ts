@@ -1,8 +1,8 @@
 import { PROTOCOL_VERSION, type RoomErrorCode } from '@ridemybus/protocol';
 import { equalHashes, randomToken, sha256 } from './crypto';
 import type { SeatState, StoredRoom } from './state';
+import { ROOM_TTL_MS } from './persistence';
 
-const ROOM_LIFETIME_MS = 86_400_000;
 const TICKET_LIFETIME_MS = 30_000;
 const MAX_SEATS = 6;
 
@@ -56,7 +56,7 @@ export async function createRoomState(code: string, hostName: string, now: numbe
     tickets: [],
     processedCommands: [],
     updatedAt: now,
-    expiresAt: now + ROOM_LIFETIME_MS,
+    expiresAt: now + ROOM_TTL_MS,
     expiredAt: null,
   };
   return { room, ...created };

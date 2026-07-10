@@ -93,6 +93,7 @@ describe('room protocol', () => {
 
   it('contains stable public error codes', () => {
     expect(RoomErrorCodeSchema.parse('ACTION_STALE')).toBe('ACTION_STALE');
+    expect(RoomErrorCodeSchema.parse('CODE_IN_USE')).toBe('CODE_IN_USE');
   });
 
   it('rejects a secret card identity in an unflipped pyramid slot', () => {

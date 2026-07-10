@@ -15,6 +15,7 @@ export const RoomErrorCodeSchema = z.enum([
   'ACTION_FORBIDDEN',
   'ACTION_STALE',
   'ACTION_INVALID',
+  'CODE_IN_USE',
   'SERVER_UNAVAILABLE',
 ]);
 
@@ -34,6 +35,7 @@ export const PUBLIC_ERROR_MESSAGE: Readonly<Record<RoomErrorCode, string>> = {
   ACTION_FORBIDDEN: 'You cannot do that right now.',
   ACTION_STALE: 'The game has moved on, so please try again.',
   ACTION_INVALID: 'That move is not valid right now.',
+  CODE_IN_USE: 'That room code is already in use.',
   SERVER_UNAVAILABLE: 'The room service is unavailable right now.',
 };
 
