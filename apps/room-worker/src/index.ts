@@ -25,19 +25,26 @@ const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_LENGTH = 6;
 const CODE_ALLOCATION_ATTEMPTS = 8;
 const WINDOW_MS = 60_000;
-const buckets = new Map<string, { startedAt: number; count: number }>();
+const buckets = new Map<string, { updatedAt: number; tokens: number }>();
+let lastBucketSweep = 0;
 
 function enforceRateLimit(request: Request, route: string, limit: number): void {
   const address = (request.headers.get('cf-connecting-ip') ?? 'unknown').slice(0, 48);
   const key = `${route}:${address}`;
   const now = Date.now();
+  if (now - lastBucketSweep >= WINDOW_MS) {
+    for (const [bucketKey, bucket] of buckets) if (now - bucket.updatedAt >= WINDOW_MS * 2) buckets.delete(bucketKey);
+    lastBucketSweep = now;
+  }
   const bucket = buckets.get(key);
-  if (!bucket || now - bucket.startedAt >= WINDOW_MS) {
-    buckets.set(key, { startedAt: now, count: 1 });
+  if (!bucket) {
+    buckets.set(key, { updatedAt: now, tokens: limit + 4 });
     return;
   }
-  bucket.count += 1;
-  if (bucket.count > limit + 5) throw new HttpError(429, 'ACTION_FORBIDDEN');
+  bucket.tokens = Math.min(limit + 5, bucket.tokens + ((now - bucket.updatedAt) / WINDOW_MS) * limit);
+  bucket.updatedAt = now;
+  if (bucket.tokens < 1) throw new HttpError(429, 'ACTION_FORBIDDEN');
+  bucket.tokens -= 1;
 }
 
 function roomCode(): string {

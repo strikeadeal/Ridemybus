@@ -16,6 +16,11 @@ export interface OnlineAppProps {
   initialRoute: OnlineRoute;
   onExit: () => void;
   api?: OnlineApi;
+  onSafeUpdateChange?: (safe: boolean) => void;
+}
+
+export function isOnlineUpdateSafe(view: RoomView | null): boolean {
+  return view?.status === 'lobby' || view?.game?.phase === 'gameOver';
 }
 
 export function canSendLobbyCommands(room: Pick<OnlineRoomState, 'status' | 'view'>): boolean {
@@ -27,7 +32,7 @@ function errorMessage(issue: unknown): string {
   return PUBLIC_ERROR_MESSAGE[code] ?? PUBLIC_ERROR_MESSAGE.SERVER_UNAVAILABLE;
 }
 
-export function OnlineApp({ initialRoute, onExit, api = createOnlineApi() }: OnlineAppProps) {
+export function OnlineApp({ initialRoute, onExit, api = createOnlineApi(), onSafeUpdateChange = () => undefined }: OnlineAppProps) {
   const existing = initialRoute.kind === 'room' ? loadSession(initialRoute.roomCode) : null;
   const [session, setSession] = useState<SavedRoomSession | null>(existing);
   const [initialView, setInitialView] = useState<RoomView | null>(null);
@@ -57,13 +62,13 @@ export function OnlineApp({ initialRoute, onExit, api = createOnlineApi() }: Onl
   }
 
   if (session) {
-    return <ConnectedRoom session={session} initialView={initialView} api={api} onExit={onExit} onInvalid={() => setSession(null)} />;
+    return <ConnectedRoom session={session} initialView={initialView} api={api} onExit={onExit} onInvalid={() => setSession(null)} onSafeUpdateChange={onSafeUpdateChange} />;
   }
   if (initialRoute.kind === 'create') return <CreateRoomScreen pending={pending} error={error} onCreate={create} onBack={onExit} />;
   return <JoinRoomScreen fixedRoomCode={initialRoute.kind === 'room' ? initialRoute.roomCode : undefined} pending={pending} error={error} onJoin={join} onBack={onExit} />;
 }
 
-function ConnectedRoom({ session, initialView, api, onExit, onInvalid }: { session: SavedRoomSession; initialView: RoomView | null; api: OnlineApi; onExit: () => void; onInvalid(): void }) {
+function ConnectedRoom({ session, initialView, api, onExit, onInvalid, onSafeUpdateChange }: { session: SavedRoomSession; initialView: RoomView | null; api: OnlineApi; onExit: () => void; onInvalid(): void; onSafeUpdateChange(safe: boolean): void }) {
   const room = useOnlineRoom(session.roomCode, { api });
   const view = room.view ?? initialView;
   const invalidSession = room.error === 'INVALID_CREDENTIAL' || room.error === 'ROOM_LOCKED' || room.error === 'ROOM_NOT_FOUND';
@@ -71,6 +76,10 @@ function ConnectedRoom({ session, initialView, api, onExit, onInvalid }: { sessi
     if (room.error === 'ROOM_EXPIRED' || invalidSession) removeSession(session.roomCode);
     if (invalidSession) onInvalid();
   }, [invalidSession, onInvalid, room.error, session.roomCode]);
+  useEffect(() => {
+    onSafeUpdateChange(isOnlineUpdateSafe(view));
+    return () => onSafeUpdateChange(false);
+  }, [onSafeUpdateChange, view]);
   function leave() {
     room.close();
     window.history.replaceState(null, '', import.meta.env.BASE_URL);

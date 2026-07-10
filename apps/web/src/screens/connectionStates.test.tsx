@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import type { RoomView } from '@ridemybus/protocol';
 import { ConnectionOverlay } from './ConnectionOverlay';
 import { RoomErrorScreen } from './RoomErrorScreen';
+import { isOnlineUpdateSafe } from '../online/OnlineApp';
 
 const view = (mode: 'grace' | 'blocked'): RoomView => ({
   protocolVersion: 1, roomCode: 'ABC234', revision: 1, status: 'active', selfSeatId: 'alice', hostSeatId: 'alice',
@@ -33,3 +34,9 @@ it.each([['ROOM_EXPIRED', 'Room expired'], ['CLIENT_UPDATE_REQUIRED', 'Update re
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   },
 );
+
+it('allows deferred updates only in online lobby and game-over states', () => {
+  expect(isOnlineUpdateSafe({ ...view('grace'), status: 'lobby' })).toBe(true);
+  expect(isOnlineUpdateSafe({ ...view('grace'), pause: { active: false, mode: 'grace', offlineSeatIds: [] }, game: { phase: 'gameOver', rider: null, nobodyRode: true } })).toBe(true);
+  expect(isOnlineUpdateSafe(view('grace'))).toBe(false);
+});

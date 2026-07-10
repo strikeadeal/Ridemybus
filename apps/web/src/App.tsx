@@ -43,7 +43,7 @@ export function App({ updateController = safeUpdateController }: AppProps = {}) 
     return <LocalGameApp onExit={returnHome} onSafeUpdateChange={safe => updateController.setSafe(safe)} />;
   }
   if (mode.kind === 'online') {
-    return <OnlineApp initialRoute={mode.route} onExit={returnHome} />;
+    return <OnlineApp initialRoute={mode.route} onExit={returnHome} onSafeUpdateChange={safe => updateController.setSafe(safe)} />;
   }
   return <HomeScreen onLocal={() => setMode({ kind: 'local' })} onOnline={route => setMode({ kind: 'online', route })} />;
 }

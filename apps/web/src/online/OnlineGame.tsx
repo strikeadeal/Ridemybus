@@ -72,7 +72,7 @@ export function OnlineGame({ view, command, onLeave, pendingActions = [], connec
 
   return <>
     {screen}
-    <ConnectionOverlay view={view} connectionStatus={connectionStatus} onEndRound={actions.endRound} />
+    <ConnectionOverlay view={view} connectionStatus={connectionStatus} onEndRound={actions.endRound} endRoundDisabled={disabledActions.includes('end_round')} />
     {rulesOpen && <RulesSheet onClose={() => setRulesOpen(false)} />}
   </>;
 }
