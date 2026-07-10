@@ -56,9 +56,10 @@ is generated from `VITE_ROOM_CONNECT_ORIGINS`; do not use wildcards.
 ## Production deployment
 
 The GitHub Pages workflow runs on its configured release branch or manually.
-It installs from the lockfile, deploys the Worker first, validates the two
-public endpoint variables, builds the client, uploads `apps/web/dist`, and then
-publishes Pages. To perform the equivalent Worker release locally:
+It installs from the lockfile, validates the two public endpoint variables,
+runs the complete automated gate, deploys the Worker, builds the client,
+uploads `apps/web/dist`, and then publishes Pages. To perform the equivalent
+Worker release locally:
 
 ```bash
 npm ci

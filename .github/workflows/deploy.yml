@@ -17,7 +17,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Validate public multiplayer endpoints
+        env:
+          VITE_ROOM_API_URL: ${{ vars.VITE_ROOM_API_URL }}
+          VITE_ROOM_CONNECT_ORIGINS: ${{ vars.VITE_ROOM_CONNECT_ORIGINS }}
+        run: test -n "$VITE_ROOM_API_URL" && test -n "$VITE_ROOM_CONNECT_ORIGINS"
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_ROOM_API_URL: ${{ vars.VITE_ROOM_API_URL }}
+          VITE_ROOM_CONNECT_ORIGINS: ${{ vars.VITE_ROOM_CONNECT_ORIGINS }}
+      - run: npx playwright install --with-deps webkit
+      - run: npm run test:e2e -w @ridemybus/web
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-playwright-traces
+          path: apps/web/test-results/**/trace.zip
+          if-no-files-found: ignore
+          retention-days: 7
+
   deploy-worker:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
