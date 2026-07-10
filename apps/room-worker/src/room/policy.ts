@@ -3,7 +3,7 @@ import type { PyramidCard } from '@ridemybus/game-core';
 import { MAX_PLAYERS, MIN_PLAYERS } from '@ridemybus/game-core';
 import type { StoredRoom } from './state';
 
-function currentPyramidCard(room: StoredRoom): PyramidCard | null {
+export function currentPyramidCard(room: StoredRoom): PyramidCard | null {
   if (!room.game) return null;
   let index = room.game.flipIndex;
   for (const row of room.game.pyramid) {

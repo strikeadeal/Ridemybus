@@ -20,6 +20,9 @@ export interface ProcessedCommand {
   seatId: string;
   clientCommandId: string;
   processedAt: number;
+  ok?: boolean;
+  revision?: number;
+  code?: import('@ridemybus/protocol').RoomErrorCode;
 }
 
 export interface StoredRoom {
