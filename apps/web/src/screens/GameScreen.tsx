@@ -13,16 +13,17 @@ const CardTable = lazy(() =>
   import('../components/CardTable/CardTable').then(m => ({ default: m.CardTable }))
 );
 
-export type GameScreenProps = GameUiProps & { view: HandoffGameView | PlayingGameView };
+export type GameScreenProps = GameUiProps & { view: HandoffGameView | PlayingGameView; online?: boolean };
 
-export function GameScreen({ view, actions, onOpenRules, utilityAction }: GameScreenProps) {
+export function GameScreen({ view, actions, disabledActions = [], onOpenRules, utilityAction, online = false }: GameScreenProps) {
   if (view.phase === 'handoff') {
-    return <HandoffView view={view} onBegin={actions.beginTurn} />;
+    return <HandoffView view={view} onBegin={actions.beginTurn} beginDisabled={disabledActions.includes('begin_turn')} online={online} />;
   }
   return (
     <PlayingView
       view={view}
       actions={actions}
+      disabledActions={disabledActions}
       onOpenRules={onOpenRules}
       utilityAction={utilityAction}
     />
@@ -34,22 +35,30 @@ export function GameScreen({ view, actions, onOpenRules, utilityAction }: GameSc
 interface HandoffViewProps {
   view: HandoffGameView;
   onBegin?: () => void;
+  online: boolean;
+  beginDisabled: boolean;
 }
 
-function HandoffView({ view, onBegin }: HandoffViewProps) {
+function HandoffView({ view, onBegin, online, beginDisabled }: HandoffViewProps) {
+  if (online && !onBegin) {
+    return <div className={styles.handoffRoot}><div className={styles.handoffCard}>
+      <p className={styles.handoffLabel}>Waiting for {view.activePlayerName}</p>
+      <h2 className={styles.handoffName} aria-hidden="true">{view.activePlayerName}</h2>
+    </div></div>;
+  }
   return (
     <div className={styles.handoffRoot}>
       <div className={styles.handoffCard}>
-        <p className={styles.handoffLabel}>Pass the phone to</p>
+        <p className={styles.handoffLabel}>{online ? 'Your turn' : 'Pass the phone to'}</p>
         <h2 className={styles.handoffName}>{view.activePlayerName}</h2>
         <div className={styles.handoffDivider} aria-hidden="true" />
         <button
           type="button"
           className={styles.handoffBtn}
           onClick={onBegin}
-          disabled={!onBegin}
+          disabled={!onBegin || beginDisabled}
         >
-          Deal me in
+          {online ? 'Start my turn' : 'Deal me in'}
         </button>
       </div>
     </div>
@@ -61,6 +70,7 @@ function HandoffView({ view, onBegin }: HandoffViewProps) {
 interface PlayingViewProps {
   view: PlayingGameView;
   actions: GameUiProps['actions'];
+  disabledActions: readonly import('@ridemybus/protocol').AllowedAction[];
   onOpenRules: () => void;
   utilityAction?: GameUiProps['utilityAction'];
 }
@@ -78,7 +88,7 @@ function formatCard(card: Card): string {
   return `${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}`;
 }
 
-function PlayingView({ view, actions, onOpenRules, utilityAction }: PlayingViewProps) {
+function PlayingView({ view, actions, disabledActions, onOpenRules, utilityAction }: PlayingViewProps) {
   const stageId = STAGE_ORDER[view.stage];
   const question = STAGE_LABEL[stageId];
   const hasResult = view.stageResult !== null;
@@ -122,7 +132,9 @@ function PlayingView({ view, actions, onOpenRules, utilityAction }: PlayingViewP
         {!hasResult ? (
           <>
             <h2 className={styles.questionLabel}>{question}</h2>
-            <ChoiceButtons stageId={stageId} onGuess={handleGuess} disabled={!actions.guess} />
+            {actions.guess
+              ? <ChoiceButtons stageId={stageId} onGuess={handleGuess} disabled={disabledActions.includes('guess')} />
+              : <p aria-live="polite">Waiting for {view.activePlayerName} to guess.</p>}
           </>
         ) : (
           <ResultBanner
@@ -131,6 +143,7 @@ function PlayingView({ view, actions, onOpenRules, utilityAction }: PlayingViewP
             revealedCard={view.cards[view.stage] ?? undefined}
             isLastStage={isLastStage}
             onAdvance={actions.advanceStage}
+            advanceDisabled={disabledActions.includes('advance_stage')}
           />
         )}
       </div>
@@ -140,7 +153,7 @@ function PlayingView({ view, actions, onOpenRules, utilityAction }: PlayingViewP
         <button type="button" className={styles.utilBtn} onClick={onOpenRules}>
           House rules
         </button>
-        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={utilityAction.onActivate}>
+        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} disabled={utilityAction.disabled} onClick={utilityAction.onActivate}>
           {utilityAction.label}
         </button>}
       </div>
@@ -156,9 +169,10 @@ interface ResultBannerProps {
   revealedCard: Card | undefined;
   isLastStage: boolean;
   onAdvance?: () => void;
+  advanceDisabled: boolean;
 }
 
-function ResultBanner({ correct, drinks, revealedCard, isLastStage, onAdvance }: ResultBannerProps) {
+function ResultBanner({ correct, drinks, revealedCard, isLastStage, onAdvance, advanceDisabled }: ResultBannerProps) {
   const drinkWord = drinks === 1 ? 'drink' : 'drinks';
   const cardName = revealedCard ? formatCard(revealedCard) : null;
 
@@ -172,14 +186,14 @@ function ResultBanner({ correct, drinks, revealedCard, isLastStage, onAdvance }:
       {cardName && (
         <p className={styles.resultCardName}>{cardName}</p>
       )}
-      <button
+      {onAdvance && <button
         type="button"
         className={styles.advanceBtn}
         onClick={onAdvance}
-        disabled={!onAdvance}
+        disabled={advanceDisabled}
       >
         {isLastStage ? 'Lock in my hand' : 'Next stage'}
-      </button>
+      </button>}
     </div>
   );
 }

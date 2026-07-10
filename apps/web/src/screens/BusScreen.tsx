@@ -12,7 +12,7 @@ import styles from './BusScreen.module.css';
 
 export type BusScreenProps = GameUiProps & { view: BusGameView };
 
-export function BusScreen({ view, actions, onOpenRules, utilityAction }: BusScreenProps) {
+export function BusScreen({ view, actions, disabledActions = [], onOpenRules, utilityAction }: BusScreenProps) {
   const riderName = view.rider.name;
 
   const currentBusCard = view.busCards[view.busIndex] ?? null;
@@ -65,14 +65,14 @@ export function BusScreen({ view, actions, onOpenRules, utilityAction }: BusScre
       {/* Action zone */}
       <div className={styles.actionArea}>
         {!isFlipped ? (
-          <button
+          actions.flipBus ? <button
             type="button"
             className={styles.primaryBtn}
             onClick={() => actions.flipBus?.(view.busIndex)}
-            disabled={!actions.flipBus}
+            disabled={disabledActions.includes('flip_bus')}
           >
             Flip card {cardNum} of 10
-          </button>
+          </button> : <p>Waiting for the host to flip the next card.</p>
         ) : (
           <>
             {isSafe ? (
@@ -82,14 +82,14 @@ export function BusScreen({ view, actions, onOpenRules, utilityAction }: BusScre
                 {riderName} drinks {drinks} {drinks === 1 ? 'drink' : 'drinks'}.
               </p>
             )}
-            <button
+            {actions.nextBus && <button
               type="button"
               className={styles.primaryBtn}
               onClick={() => actions.nextBus?.(view.busIndex)}
-              disabled={!actions.nextBus}
+              disabled={disabledActions.includes('next_bus')}
             >
               Next card
-            </button>
+            </button>}
           </>
         )}
       </div>
@@ -99,7 +99,7 @@ export function BusScreen({ view, actions, onOpenRules, utilityAction }: BusScre
         <button type="button" className={styles.utilBtn} onClick={onOpenRules}>
           House rules
         </button>
-        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={utilityAction.onActivate}>
+        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} disabled={utilityAction.disabled} onClick={utilityAction.onActivate}>
           {utilityAction.label}
         </button>}
       </div>

@@ -9,7 +9,7 @@ import styles from './GameOverScreen.module.css';
 
 export type GameOverScreenProps = GameUiProps & { view: GameOverGameView };
 
-export function GameOverScreen({ view, actions }: GameOverScreenProps) {
+export function GameOverScreen({ view, actions, disabledActions = [], utilityAction }: GameOverScreenProps) {
   const riderPlayer = view.rider;
   const nobodyRode = view.nobodyRode;
 
@@ -30,22 +30,23 @@ export function GameOverScreen({ view, actions }: GameOverScreenProps) {
       <div className={styles.spacer} aria-hidden="true" />
 
       <div className={styles.actions}>
-        <button
+        {actions.playAgain && <button
           type="button"
           className={styles.primaryBtn}
           onClick={actions.playAgain}
-          disabled={!actions.playAgain}
+          disabled={disabledActions.includes('play_again')}
         >
           Play again
-        </button>
-        <button
+        </button>}
+        {actions.returnLobby && <button
           type="button"
           className={styles.secondaryBtn}
           onClick={actions.returnLobby}
-          disabled={!actions.returnLobby}
+          disabled={disabledActions.includes('return_lobby')}
         >
           New roster
-        </button>
+        </button>}
+        {utilityAction && <button type="button" className={styles.secondaryBtn} disabled={utilityAction.disabled} onClick={utilityAction.onActivate}>{utilityAction.label}</button>}
       </div>
     </div>
   );

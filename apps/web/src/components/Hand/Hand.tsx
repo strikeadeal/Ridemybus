@@ -7,6 +7,9 @@ import type { Card, Rank } from '@ridemybus/game-core';
 import { Card as CardComponent } from '../Card/Card';
 import styles from './Hand.module.css';
 
+const rankName: Record<number, string> = { 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace' };
+const suitName = (suit: Card['suit']) => suit[0].toUpperCase() + suit.slice(1);
+
 export interface HandProps {
   playerId: string;
   playerName: string;
@@ -40,7 +43,7 @@ export function Hand({ playerId, playerName, cards, matchRank, onCardTap }: Hand
                 type="button"
                 className={styles.cardBtn}
                 onClick={() => onCardTap(playerId, card.id)}
-                aria-label={`Lay down ${card.id}`}
+                aria-label={`Play my ${rankName[card.rank] ?? card.rank} of ${suitName(card.suit)}`}
               >
                 <CardComponent
                   card={card}

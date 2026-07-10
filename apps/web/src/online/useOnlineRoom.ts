@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PROTOCOL_VERSION, type CommandAction, type RoomView } from '@ridemybus/protocol';
+import { PROTOCOL_VERSION, type AllowedAction, type CommandAction, type RoomView } from '@ridemybus/protocol';
 import { createOnlineApi, type OnlineApi } from './api';
 import { RoomSocket, browserRoomSocketEnvironment, type RoomSocketEnvironment, type RoomSocketStatus } from './RoomSocket';
 import { loadSession } from './sessionStore';
@@ -7,7 +7,8 @@ import { loadSession } from './sessionStore';
 export interface UseOnlineRoomOptions { api?: OnlineApi; environment?: RoomSocketEnvironment; randomUUID?: () => string; }
 export interface OnlineRoomState {
   status: RoomSocketStatus | 'missing-session'; view: RoomView | null; error: string | null;
-  command(action: CommandAction): void; retry(): void;
+  pendingActions: readonly AllowedAction[];
+  command(action: CommandAction): void; retry(): void; close(): void;
 }
 
 export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = {}): OnlineRoomState {
@@ -19,13 +20,15 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
   const [error, setError] = useState<string | null>(null);
   const socketRef = useRef<RoomSocket | null>(null);
   const viewRef = useRef<RoomView | null>(null);
-  const pending = useRef(new Set<string>());
+  const pending = useRef(new Map<string, AllowedAction>());
+  const [pendingActions, setPendingActions] = useState<AllowedAction[]>([]);
   const reconnectRef = useRef<(() => void) | null>(null);
 
   const start = useCallback((resetSession = false) => {
     if (resetSession) {
       setView(null); viewRef.current = null;
       pending.current.clear();
+      setPendingActions([]);
     }
     setError(null);
     setStatus('connecting');
@@ -39,9 +42,15 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
       onError: issue => setError(issue.code),
       onMessage: message => {
         if (message.type === 'snapshot') { viewRef.current = message.view; setView(message.view); setError(null); }
-        else if (message.type === 'ack') pending.current.delete(message.clientCommandId);
+        else if (message.type === 'ack') {
+          pending.current.delete(message.clientCommandId);
+          setPendingActions([...new Set(pending.current.values())]);
+        }
         else {
-          if (message.clientCommandId) pending.current.delete(message.clientCommandId);
+          if (message.clientCommandId) {
+            pending.current.delete(message.clientCommandId);
+            setPendingActions([...new Set(pending.current.values())]);
+          }
           viewRef.current = message.view; setView(message.view); setError(message.code);
         }
       },
@@ -56,9 +65,14 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
     const clientCommandId = uuidRef.current();
     try {
       socketRef.current?.send({ type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId, expectedRevision: current.revision, action });
-      pending.current.add(clientCommandId);
+      pending.current.set(clientCommandId, action.type);
+      setPendingActions([...new Set(pending.current.values())]);
     } catch { setError('SERVER_UNAVAILABLE'); }
   }, []);
 
-  return { status, view, error, command, retry: () => reconnectRef.current?.() };
+  return {
+    status, view, error, pendingActions, command,
+    retry: () => reconnectRef.current?.(),
+    close: () => { socketRef.current?.close(); socketRef.current = null; },
+  };
 }

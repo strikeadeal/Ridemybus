@@ -15,7 +15,7 @@ import styles from './PyramidScreen.module.css';
 
 export type PyramidScreenProps = GameUiProps & { view: PyramidGameView };
 
-export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRules, utilityAction }: PyramidScreenProps) {
+export function PyramidScreen({ view, actions, controllablePlayerIds, disabledActions = [], onOpenRules, utilityAction }: PyramidScreenProps) {
   // Track a pending lay-down: { playerId, cardId } waiting for a target selection
   const [pendingLay, setPendingLay] = useState<{ playerId: string; cardId: string } | null>(null);
   // Announce line for recent lay-downs
@@ -73,14 +73,14 @@ export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRule
                 Worth {rowDrinks(currentRowIdx)} {rowDrinks(currentRowIdx) === 1 ? 'drink' : 'drinks'}
               </p>
             )}
-            <button
+            {actions.flipPyramid && <button
               type="button"
               className={styles.primaryBtn}
               onClick={actions.flipPyramid}
-              disabled={!actions.flipPyramid}
+              disabled={disabledActions.includes('flip_pyramid')}
             >
               Flip this card
-            </button>
+            </button>}
           </div>
         ) : (
           <div className={styles.flippedZone}>
@@ -96,17 +96,17 @@ export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRule
                 {announce}
               </p>
             )}
-            <button
+            {actions.nextPyramid && <button
               type="button"
               className={styles.primaryBtn}
               onClick={() => {
                 setAnnounce(null);
                 actions.nextPyramid?.();
               }}
-              disabled={!actions.nextPyramid}
+              disabled={disabledActions.includes('next_pyramid')}
             >
               Next card
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -159,7 +159,7 @@ export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRule
               cards={view.hands[player.id] ?? []}
               matchRank={matchRank as Rank | null}
               onCardTap={
-                isFlipped && holderIds.includes(player.id) && controllablePlayerIds.includes(player.id) && actions.layDown
+                isFlipped && holderIds.includes(player.id) && controllablePlayerIds.includes(player.id) && actions.layDown && !disabledActions.includes('lay_down')
                   ? handleCardTap
                   : undefined
               }
@@ -173,7 +173,7 @@ export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRule
         <button type="button" className={styles.utilBtn} onClick={onOpenRules}>
           House rules
         </button>
-        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={utilityAction.onActivate}>
+        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} disabled={utilityAction.disabled} onClick={utilityAction.onActivate}>
           {utilityAction.label}
         </button>}
       </div>

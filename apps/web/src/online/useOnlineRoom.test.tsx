@@ -28,7 +28,10 @@ it('drives state only from snapshots and sends stable command metadata', async (
   expect(result.current.view?.revision).toBe(3);
   act(() => result.current.command({ type: 'start_game' }));
   expect(JSON.parse(HookSocket.instances[0].sent[0])).toMatchObject({ clientCommandId: 'command-1', expectedRevision: 3 });
+  expect(result.current.pendingActions).toEqual(['start_game']);
   expect(result.current.view?.revision).toBe(3);
+  act(() => HookSocket.instances[0].message({ type: 'ack', protocolVersion: 1, clientCommandId: 'command-1', revision: 4 }));
+  expect(result.current.pendingActions).toEqual([]);
 });
 
 it('clears room state and blocks commands until a changed session receives a snapshot', async () => {

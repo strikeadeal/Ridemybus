@@ -1,5 +1,6 @@
 import type { Guess } from '@ridemybus/game-core';
 import type { GameView } from '@ridemybus/protocol';
+import type { AllowedAction } from '@ridemybus/protocol';
 
 export interface GameUiActions {
   beginTurn?(): void;
@@ -19,9 +20,11 @@ export interface GameUiProps {
   view: GameView;
   actions: GameUiActions;
   controllablePlayerIds: readonly string[];
+  disabledActions?: readonly AllowedAction[];
   utilityAction?: {
     label: 'End game' | 'End round' | 'Leave room';
     onActivate(): void;
+    disabled?: boolean;
   };
   onOpenRules(): void;
 }

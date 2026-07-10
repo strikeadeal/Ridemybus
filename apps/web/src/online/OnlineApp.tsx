@@ -3,6 +3,7 @@ import { PUBLIC_ERROR_MESSAGE, type JoinRoomResponse, type RoomErrorCode, type R
 import { CreateRoomScreen } from '../screens/CreateRoomScreen';
 import { JoinRoomScreen } from '../screens/JoinRoomScreen';
 import { LobbyScreen } from '../screens/LobbyScreen';
+import { OnlineGame } from './OnlineGame';
 import { createOnlineApi, type OnlineApi } from './api';
 import type { OnlineRoute } from './routes';
 import { loadSession, saveSession, type SavedRoomSession } from './sessionStore';
@@ -63,9 +64,14 @@ export function OnlineApp({ initialRoute, onExit, api = createOnlineApi() }: Onl
 function ConnectedRoom({ session, initialView, api, onExit }: { session: SavedRoomSession; initialView: RoomView | null; api: OnlineApi; onExit: () => void }) {
   const room = useOnlineRoom(session.roomCode, { api });
   const view = room.view ?? initialView;
-  function leave() { onExit(); }
+  function leave() {
+    room.close();
+    window.history.replaceState(null, '', import.meta.env.BASE_URL);
+    onExit();
+  }
 
   if (view?.status === 'lobby') return <LobbyScreen view={view} command={room.command} commandsEnabled={canSendLobbyCommands(room)} onLeave={leave} />;
+  if (view?.game) return <OnlineGame view={view} command={room.command} pendingActions={room.pendingActions} connectionStatus={room.status} onLeave={leave} />;
   return <main className={styles.root}>
     <p className={styles.eyebrow}>Remote table</p>
     <h1 className={styles.title}>{room.status === 'connected' ? `Room ${session.roomCode}` : `Connecting to ${session.roomCode}`}</h1>
