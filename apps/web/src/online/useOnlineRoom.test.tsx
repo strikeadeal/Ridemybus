@@ -1,0 +1,32 @@
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { RoomView } from '@ridemybus/protocol';
+import type { OnlineApi } from './api';
+import { saveSession } from './sessionStore';
+import { useOnlineRoom } from './useOnlineRoom';
+
+const view = (): RoomView => ({ protocolVersion: 1, roomCode: 'ABC234', revision: 3, status: 'lobby', selfSeatId: 'seat-1', hostSeatId: 'seat-1', seats: [{ id: 'seat-1', name: 'Alice', connected: true }], pause: { active: false, mode: 'grace', offlineSeatIds: [] }, allowedActions: ['start_game'], game: null });
+
+class HookSocket extends EventTarget {
+  static OPEN = 1; static instances: HookSocket[] = [];
+  readyState = 0; sent: string[] = [];
+  constructor(public url: string) { super(); HookSocket.instances.push(this); }
+  send(value: string) { this.sent.push(value); }
+  close() { this.readyState = 3; }
+  open() { this.readyState = 1; this.dispatchEvent(new Event('open')); }
+  message(value: unknown) { this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(value) })); }
+}
+
+beforeEach(() => { window.localStorage.clear(); HookSocket.instances = []; });
+
+it('drives state only from snapshots and sends stable command metadata', async () => {
+  saveSession({ roomCode: 'ABC234', seatId: 'seat-1', reconnectToken: 'secret' });
+  const api = { requestSocketTicket: vi.fn().mockResolvedValue({ protocolVersion: 1, ticket: 'ticket', expiresInMs: 30_000 }) } as unknown as OnlineApi;
+  const { result } = renderHook(() => useOnlineRoom('ABC234', { api, environment: { WebSocketImpl: HookSocket as unknown as typeof WebSocket, setTimeoutImpl: setTimeout, clearTimeoutImpl: clearTimeout, windowImpl: window, documentImpl: document }, randomUUID: () => 'command-1' }));
+  await act(async () => {});
+  act(() => { HookSocket.instances[0].open(); HookSocket.instances[0].message({ type: 'snapshot', protocolVersion: 1, view: view() }); });
+  expect(result.current.view?.revision).toBe(3);
+  act(() => result.current.command({ type: 'start_game' }));
+  expect(JSON.parse(HookSocket.instances[0].sent[0])).toMatchObject({ clientCommandId: 'command-1', expectedRevision: 3 });
+  expect(result.current.view?.revision).toBe(3);
+});
