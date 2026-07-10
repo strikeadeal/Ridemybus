@@ -21,6 +21,14 @@ async function next(socket: WebSocket) {
   });
 }
 
+async function command(socket: WebSocket, value: unknown) {
+  const first = next(socket);
+  socket.send(JSON.stringify(value));
+  const ack = await first;
+  expect(ack.type).toBe('ack');
+  return next(socket);
+}
+
 it('rejects a WebSocket handshake from an unsupported origin', async () => {
   const createdResponse = await SELF.fetch('https://rooms.test/rooms', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body });
   const created = CreateRoomResponseSchema.parse(await createdResponse.json());
@@ -43,11 +51,12 @@ it('logs command metadata without actual credentials, deck, or private card iden
   const socket = connected.webSocket!;
   socket.accept();
   await next(socket);
-  socket.send(JSON.stringify({ type: 'command', protocolVersion: 1, clientCommandId: 'secure-start', expectedRevision: 0, action: { type: 'start_game' } }));
-  await next(socket);
-  const snapshot = await next(socket);
+  await command(socket, { type: 'command', protocolVersion: 1, clientCommandId: 'secure-start', expectedRevision: 0, action: { type: 'start_game' } });
+  await command(socket, { type: 'command', protocolVersion: 1, clientCommandId: 'secure-begin', expectedRevision: 1, action: { type: 'begin_turn' } });
+  const snapshot = await command(socket, { type: 'command', protocolVersion: 1, clientCommandId: 'secure-guess', expectedRevision: 2, action: { type: 'guess', guess: 'red' } });
   const cardIds = snapshot.type === 'snapshot' && snapshot.view.game && 'ownHand' in snapshot.view.game
     ? snapshot.view.game.ownHand.map(card => card.id) : [];
+  expect(cardIds.length).toBeGreaterThan(0);
   const output = JSON.stringify(captured);
   expect(output).not.toContain(host.reconnectToken);
   expect(output).not.toContain(socketTicket);

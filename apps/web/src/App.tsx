@@ -4,6 +4,7 @@ import { OnlineApp } from './online/OnlineApp';
 import { roomRouteFromSearch, type OnlineRoute } from './online/routes';
 import { safeUpdateController, type SafeUpdateController } from './pwa/safeUpdate';
 import { HomeScreen } from './screens/HomeScreen';
+import { acceptWaitingUpdate, registerPwaUpdates } from './pwaUpdates';
 
 /**
  * Orchestration shell. Holds the single source of game state and routes the
@@ -22,14 +23,20 @@ function initialMode(): AppMode {
 
 export interface AppProps {
   updateController?: SafeUpdateController;
+  registerUpdates?: (onNeedRefresh: () => void) => void;
+  acceptUpdate?: () => Promise<void>;
 }
 
-export function App({ updateController = safeUpdateController }: AppProps = {}) {
+export function App({ updateController = safeUpdateController, registerUpdates = registerPwaUpdates, acceptUpdate = acceptWaitingUpdate }: AppProps = {}) {
   const [mode, setMode] = useState<AppMode>(initialMode);
+  const [safeForUpdate, setSafeForUpdate] = useState(mode.kind === 'home');
+  const [updateReady, setUpdateReady] = useState(false);
+
+  useEffect(() => registerUpdates(() => setUpdateReady(true)), [registerUpdates]);
 
   useEffect(() => {
-    if (mode.kind === 'home') updateController.setSafe(true);
-    if (mode.kind === 'online') updateController.setSafe(false);
+    if (mode.kind === 'home') { setSafeForUpdate(true); updateController.setSafe(true); }
+    if (mode.kind === 'online') { setSafeForUpdate(false); updateController.setSafe(false); }
   }, [mode.kind, updateController]);
 
   function returnHome() {
@@ -39,11 +46,10 @@ export function App({ updateController = safeUpdateController }: AppProps = {}) 
     setMode({ kind: 'home' });
   }
 
-  if (mode.kind === 'local') {
-    return <LocalGameApp onExit={returnHome} onSafeUpdateChange={safe => updateController.setSafe(safe)} />;
-  }
-  if (mode.kind === 'online') {
-    return <OnlineApp initialRoute={mode.route} onExit={returnHome} onSafeUpdateChange={safe => updateController.setSafe(safe)} />;
-  }
-  return <HomeScreen onLocal={() => setMode({ kind: 'local' })} onOnline={route => setMode({ kind: 'online', route })} />;
+  const setSafe = (safe: boolean) => { setSafeForUpdate(safe); updateController.setSafe(safe); };
+  let content;
+  if (mode.kind === 'local') content = <LocalGameApp onExit={returnHome} onSafeUpdateChange={setSafe} />;
+  else if (mode.kind === 'online') content = <OnlineApp initialRoute={mode.route} onExit={returnHome} onSafeUpdateChange={setSafe} />;
+  else content = <HomeScreen onLocal={() => setMode({ kind: 'local' })} onOnline={route => setMode({ kind: 'online', route })} />;
+  return <>{content}{updateReady && safeForUpdate && <div role="status">A new version is available. <button type="button" onClick={() => { setUpdateReady(false); void acceptUpdate(); }}>Update ready</button></div>}</>;
 }

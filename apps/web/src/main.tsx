@@ -11,10 +11,6 @@ import './styles/tokens.css';
 import './styles/global.css';
 
 import { App } from './App';
-import { safeUpdateController } from './pwa/safeUpdate';
-import { registerPwaUpdates, acceptWaitingUpdate } from './pwaUpdates';
-
-registerPwaUpdates(() => safeUpdateController.setWaitingUpdate(acceptWaitingUpdate));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

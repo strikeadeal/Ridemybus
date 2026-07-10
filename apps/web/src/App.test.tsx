@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { SafeUpdateController } from './pwa/safeUpdate';
 
@@ -56,5 +56,27 @@ describe('mode shell', () => {
     await user.click(screen.getByRole('button', { name: /play locally/i }));
 
     expect(safety.at(-1)).toBe(true);
+  });
+
+  it('requires user acceptance before activating a waiting update', async () => {
+    const acceptUpdate = vi.fn(async () => undefined);
+    let announce = () => undefined;
+    render(<App registerUpdates={callback => { announce = callback; }} acceptUpdate={acceptUpdate} />);
+    announce();
+    expect(await screen.findByRole('button', { name: 'Update ready' })).toBeInTheDocument();
+    expect(acceptUpdate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Update ready' }));
+    expect(acceptUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('defers a waiting update while an online room is not in a safe state', async () => {
+    window.history.replaceState(null, '', '/Ridemybus/?room=ABC234');
+    const acceptUpdate = vi.fn(async () => undefined);
+    let announce = () => undefined;
+    render(<App registerUpdates={callback => { announce = callback; }} acceptUpdate={acceptUpdate} />);
+    announce();
+    expect(screen.queryByRole('button', { name: 'Update ready' })).not.toBeInTheDocument();
+    expect(acceptUpdate).not.toHaveBeenCalled();
+    window.history.replaceState(null, '', '/Ridemybus/');
   });
 });
