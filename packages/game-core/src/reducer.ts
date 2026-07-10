@@ -46,6 +46,7 @@ export function gameReducerWithDependencies(
 ): GameState {
   switch (action.type) {
     case 'ADD_PLAYER': {
+      if (state.phase !== 'roster') return state;
       const name = action.name.trim();
       if (!name || state.players.length >= MAX_PLAYERS) return state;
       const player = { id: dependencies.createPlayerId(), name };
@@ -53,6 +54,7 @@ export function gameReducerWithDependencies(
     }
 
     case 'REMOVE_PLAYER': {
+      if (state.phase !== 'roster') return state;
       return {
         ...state,
         players: state.players.filter((p) => p.id !== action.id),
@@ -60,6 +62,7 @@ export function gameReducerWithDependencies(
     }
 
     case 'RENAME_PLAYER': {
+      if (state.phase !== 'roster') return state;
       const name = action.name.trim();
       if (!name) return state;
       return {
@@ -283,6 +286,10 @@ export function gameReducerWithDependencies(
     }
 
     case 'PLAY_AGAIN': {
+      if (
+        state.players.length < MIN_PLAYERS ||
+        state.players.length > MAX_PLAYERS
+      ) return state;
       const deck = dependencies.createDeck();
       return {
         ...state,

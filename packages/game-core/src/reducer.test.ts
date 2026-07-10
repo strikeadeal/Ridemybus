@@ -96,6 +96,16 @@ describe('ADD_PLAYER', () => {
     );
     expect(s.players).toHaveLength(0);
   });
+
+  it('does not add a player after the roster phase', () => {
+    const started = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
+      { type: 'START_GAME' },
+    );
+    expect(gameReducer(started, { type: 'ADD_PLAYER', name: 'Carol' })).toBe(started);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -116,6 +126,19 @@ describe('REMOVE_PLAYER', () => {
     const s = gameReducer(initialState, { type: 'ADD_PLAYER', name: 'Alice' });
     const s2 = gameReducer(s, { type: 'REMOVE_PLAYER', id: 'nonexistent' });
     expect(s2.players).toHaveLength(1);
+  });
+
+  it('does not remove a player after the roster phase', () => {
+    const started = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
+      { type: 'START_GAME' },
+    );
+    expect(gameReducer(started, {
+      type: 'REMOVE_PLAYER',
+      id: started.players[0].id,
+    })).toBe(started);
   });
 });
 
@@ -141,6 +164,20 @@ describe('RENAME_PLAYER', () => {
     const s2 = gameReducer(s, { type: 'RENAME_PLAYER', id, name: '' });
     expect(s2.players[0].name).toBe('Alice');
   });
+
+  it('does not rename a player after the roster phase', () => {
+    const started = dispatch(
+      initialState,
+      { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
+      { type: 'START_GAME' },
+    );
+    expect(gameReducer(started, {
+      type: 'RENAME_PLAYER',
+      id: started.players[0].id,
+      name: 'Alicia',
+    })).toBe(started);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -150,7 +187,7 @@ describe('START_GAME', () => {
     expect(s.phase).toBe('roster');
   });
 
-  it('moves to handoff with >=1 player', () => {
+  it('moves to handoff with 2–6 players', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
@@ -887,6 +924,15 @@ describe('FLIP_BUS / NEXT_BUS', () => {
 
 // ---------------------------------------------------------------------------
 describe('PLAY_AGAIN', () => {
+  it('returns the identical state with no players', () => {
+    expect(gameReducer(initialState, { type: 'PLAY_AGAIN' })).toBe(initialState);
+  });
+
+  it('returns the identical state with one player', () => {
+    const one = gameReducer(initialState, { type: 'ADD_PLAYER', name: 'Solo' });
+    expect(gameReducer(one, { type: 'PLAY_AGAIN' })).toBe(one);
+  });
+
   it('keeps players roster', () => {
     const s = dispatch(
       initialState,
