@@ -106,6 +106,19 @@
   box-shadow: 0 0 0 4px var(--brass-glow), 0 2px 0 var(--brass-dim);
 }
 
+.handoffUtility {
+  min-height: var(--tap-min);
+  padding-inline: var(--space-5);
+  border: 1px solid var(--brass-dim);
+  border-radius: var(--radius-control);
+  color: var(--ivory-soft);
+}
+
+.handoffUtility:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 3px;
+}
+
 /* ---- PLAYING phase ---- */
 
 /* Top bar: player name + stage track */

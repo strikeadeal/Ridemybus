@@ -49,6 +49,20 @@ describe('OnlineGame', () => {
     expect(command).toHaveBeenCalledWith({ type: 'advance_stage' });
   });
 
+  it('keeps host and guest utility actions available during handoff', async () => {
+    const command = vi.fn();
+    const onLeave = vi.fn();
+    const game: GameView = { phase: 'handoff', activePlayerId: 'alice', activePlayerName: 'Alice', ownHand: [] };
+    const { rerender } = render(<OnlineGame view={room(game, { selfSeatId: 'bob' })} command={command} onLeave={onLeave} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Leave room' }));
+    expect(onLeave).toHaveBeenCalledOnce();
+    expect(command).not.toHaveBeenCalled();
+
+    rerender(<OnlineGame view={room(game, { allowedActions: ['begin_turn', 'end_round'] })} command={command} onLeave={onLeave} />);
+    await userEvent.click(screen.getByRole('button', { name: 'End round' }));
+    expect(command).toHaveBeenCalledWith({ type: 'end_round' });
+  });
+
   it('submits only the current player matching card and gives shared progression only to host', async () => {
     const command = vi.fn();
     const hidden = (row: number) => ({ card: null, row, flipped: false as const, laidBy: [] });

@@ -17,7 +17,7 @@ export type GameScreenProps = GameUiProps & { view: HandoffGameView | PlayingGam
 
 export function GameScreen({ view, actions, disabledActions = [], onOpenRules, utilityAction, online = false }: GameScreenProps) {
   if (view.phase === 'handoff') {
-    return <HandoffView view={view} onBegin={actions.beginTurn} beginDisabled={disabledActions.includes('begin_turn')} online={online} />;
+    return <HandoffView view={view} onBegin={actions.beginTurn} beginDisabled={disabledActions.includes('begin_turn')} utilityAction={utilityAction} online={online} />;
   }
   return (
     <PlayingView
@@ -37,13 +37,20 @@ interface HandoffViewProps {
   onBegin?: () => void;
   online: boolean;
   beginDisabled: boolean;
+  utilityAction?: GameUiProps['utilityAction'];
 }
 
-function HandoffView({ view, onBegin, online, beginDisabled }: HandoffViewProps) {
+function UtilityButton({ utilityAction }: Pick<HandoffViewProps, 'utilityAction'>) {
+  if (!utilityAction) return null;
+  return <button type="button" className={styles.handoffUtility} disabled={utilityAction.disabled} onClick={utilityAction.onActivate}>{utilityAction.label}</button>;
+}
+
+function HandoffView({ view, onBegin, online, beginDisabled, utilityAction }: HandoffViewProps) {
   if (online && !onBegin) {
     return <div className={styles.handoffRoot}><div className={styles.handoffCard}>
       <p className={styles.handoffLabel}>Waiting for {view.activePlayerName}</p>
       <h2 className={styles.handoffName} aria-hidden="true">{view.activePlayerName}</h2>
+      <UtilityButton utilityAction={utilityAction} />
     </div></div>;
   }
   return (
@@ -60,6 +67,7 @@ function HandoffView({ view, onBegin, online, beginDisabled }: HandoffViewProps)
         >
           {online ? 'Start my turn' : 'Deal me in'}
         </button>
+        <UtilityButton utilityAction={utilityAction} />
       </div>
     </div>
   );
