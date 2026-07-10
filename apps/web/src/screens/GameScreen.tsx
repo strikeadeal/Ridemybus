@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
-import type { GameState, GameAction, Suit, Guess, Card } from '@ridemybus/game-core';
+import type { Suit, Guess, Card } from '@ridemybus/game-core';
 import { STAGE_ORDER, STAGE_LABEL } from '@ridemybus/game-core';
+import type { HandoffGameView, PlayingGameView } from '@ridemybus/protocol';
+import type { GameUiProps } from '../game-ui/types';
 import { StageTrack } from '../components/StageTrack/StageTrack';
 import { Choice } from '../components/Choice/Choice';
 import styles from './GameScreen.module.css';
@@ -11,23 +13,18 @@ const CardTable = lazy(() =>
   import('../components/CardTable/CardTable').then(m => ({ default: m.CardTable }))
 );
 
-export interface GameScreenProps {
-  state: GameState;
-  dispatch: (a: GameAction) => void;
-  onOpenRules: () => void;
-  onQuit: () => void;
-}
+export type GameScreenProps = GameUiProps & { view: HandoffGameView | PlayingGameView };
 
-export function GameScreen({ state, dispatch, onOpenRules, onQuit }: GameScreenProps) {
-  if (state.phase === 'handoff') {
-    return <HandoffView state={state} dispatch={dispatch} />;
+export function GameScreen({ view, actions, onOpenRules, utilityAction }: GameScreenProps) {
+  if (view.phase === 'handoff') {
+    return <HandoffView view={view} onBegin={actions.beginTurn} />;
   }
   return (
     <PlayingView
-      state={state}
-      dispatch={dispatch}
+      view={view}
+      actions={actions}
       onOpenRules={onOpenRules}
-      onQuit={onQuit}
+      utilityAction={utilityAction}
     />
   );
 }
@@ -35,24 +32,22 @@ export function GameScreen({ state, dispatch, onOpenRules, onQuit }: GameScreenP
 /* ---- Handoff ---------------------------------------------------------------- */
 
 interface HandoffViewProps {
-  state: GameState;
-  dispatch: (a: GameAction) => void;
+  view: HandoffGameView;
+  onBegin?: () => void;
 }
 
-function HandoffView({ state, dispatch }: HandoffViewProps) {
-  const player = state.players[state.activePlayer];
-  const name = player ? player.name : 'Next player';
-
+function HandoffView({ view, onBegin }: HandoffViewProps) {
   return (
     <div className={styles.handoffRoot}>
       <div className={styles.handoffCard}>
         <p className={styles.handoffLabel}>Pass the phone to</p>
-        <h2 className={styles.handoffName}>{name}</h2>
+        <h2 className={styles.handoffName}>{view.activePlayerName}</h2>
         <div className={styles.handoffDivider} aria-hidden="true" />
         <button
           type="button"
           className={styles.handoffBtn}
-          onClick={() => dispatch({ type: 'BEGIN_TURN' })}
+          onClick={onBegin}
+          disabled={!onBegin}
         >
           Deal me in
         </button>
@@ -64,10 +59,10 @@ function HandoffView({ state, dispatch }: HandoffViewProps) {
 /* ---- Playing ---------------------------------------------------------------- */
 
 interface PlayingViewProps {
-  state: GameState;
-  dispatch: (a: GameAction) => void;
+  view: PlayingGameView;
+  actions: GameUiProps['actions'];
   onOpenRules: () => void;
-  onQuit: () => void;
+  utilityAction?: GameUiProps['utilityAction'];
 }
 
 const RANK_NAME: Record<number, string> = {
@@ -83,41 +78,39 @@ function formatCard(card: Card): string {
   return `${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}`;
 }
 
-function PlayingView({ state, dispatch, onOpenRules, onQuit }: PlayingViewProps) {
-  const player = state.players[state.activePlayer];
-  const name = player ? player.name : 'Player';
-  const stageId = STAGE_ORDER[state.stage];
+function PlayingView({ view, actions, onOpenRules, utilityAction }: PlayingViewProps) {
+  const stageId = STAGE_ORDER[view.stage];
   const question = STAGE_LABEL[stageId];
-  const hasResult = state.stageResult !== null;
+  const hasResult = view.stageResult !== null;
 
   function handleGuess(value: Guess) {
     if (hasResult) return;
-    dispatch({ type: 'GUESS', guess: value });
+    actions.guess?.(value);
   }
 
-  const isLastStage = state.stage === 3;
+  const isLastStage = view.stage === 3;
 
   // When showing result, card at state.stage has just been revealed.
   // CardTable's `stage` prop is used to determine how many face-up slots to show,
   // so pass stage+1 when we have a result (the revealed card is now face-up).
-  const cardTableStage = hasResult ? state.stage + 1 : state.stage;
-  const lastCorrect = hasResult ? state.stageResult!.correct : null;
+  const lastCorrect = hasResult ? view.stageResult!.correct : null;
 
   return (
     <div className={styles.root}>
       {/* Top bar */}
       <div className={styles.topBar}>
         <p className={styles.playerLabel}>Now playing</p>
-        <p className={styles.playerName}>{name}</p>
-        <StageTrack stage={state.stage} />
+        <p className={styles.playerName}>{view.activePlayerName}</p>
+        <StageTrack stage={view.stage} />
       </div>
 
       {/* Card table */}
       <div className={styles.tableArea}>
         <Suspense fallback={<div className={styles.cardTableFallback} aria-label="Loading cards" />}>
           <CardTable
-            revealed={state.revealed}
-            stage={cardTableStage}
+            cards={view.cards}
+            revealedCount={view.revealedCount}
+            stage={view.stage}
             pendingFlip={!hasResult}
             lastCorrect={lastCorrect}
           />
@@ -129,15 +122,15 @@ function PlayingView({ state, dispatch, onOpenRules, onQuit }: PlayingViewProps)
         {!hasResult ? (
           <>
             <h2 className={styles.questionLabel}>{question}</h2>
-            <ChoiceButtons stageId={stageId} onGuess={handleGuess} disabled={false} />
+            <ChoiceButtons stageId={stageId} onGuess={handleGuess} disabled={!actions.guess} />
           </>
         ) : (
           <ResultBanner
-            correct={state.stageResult!.correct}
-            drinks={state.stageResult!.drinks}
-            revealedCard={state.revealed[state.stage]}
+            correct={view.stageResult!.correct}
+            drinks={view.stageResult!.drinks}
+            revealedCard={view.cards[view.stage] ?? undefined}
             isLastStage={isLastStage}
-            onAdvance={() => dispatch({ type: 'ADVANCE_STAGE' })}
+            onAdvance={actions.advanceStage}
           />
         )}
       </div>
@@ -147,9 +140,9 @@ function PlayingView({ state, dispatch, onOpenRules, onQuit }: PlayingViewProps)
         <button type="button" className={styles.utilBtn} onClick={onOpenRules}>
           House rules
         </button>
-        <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={onQuit}>
-          End game
-        </button>
+        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={utilityAction.onActivate}>
+          {utilityAction.label}
+        </button>}
       </div>
     </div>
   );
@@ -162,7 +155,7 @@ interface ResultBannerProps {
   drinks: number;
   revealedCard: Card | undefined;
   isLastStage: boolean;
-  onAdvance: () => void;
+  onAdvance?: () => void;
 }
 
 function ResultBanner({ correct, drinks, revealedCard, isLastStage, onAdvance }: ResultBannerProps) {
@@ -183,6 +176,7 @@ function ResultBanner({ correct, drinks, revealedCard, isLastStage, onAdvance }:
         type="button"
         className={styles.advanceBtn}
         onClick={onAdvance}
+        disabled={!onAdvance}
       >
         {isLastStage ? 'Lock in my hand' : 'Next stage'}
       </button>

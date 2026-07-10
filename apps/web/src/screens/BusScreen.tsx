@@ -4,27 +4,22 @@
  * Face cards and aces cost drinks; number cards are safe.
  */
 
-import type { GameState, GameAction } from '@ridemybus/game-core';
 import { busCardDrinks } from '@ridemybus/game-core';
+import type { BusGameView } from '@ridemybus/protocol';
+import type { GameUiProps } from '../game-ui/types';
 import { Card } from '../components/Card/Card';
 import styles from './BusScreen.module.css';
 
-export interface BusScreenProps {
-  state: GameState;
-  dispatch: (a: GameAction) => void;
-  onOpenRules: () => void;
-  onQuit: () => void;
-}
+export type BusScreenProps = GameUiProps & { view: BusGameView };
 
-export function BusScreen({ state, dispatch, onOpenRules, onQuit }: BusScreenProps) {
-  const riderPlayer = state.players.find(p => p.id === state.busRiderId);
-  const riderName = riderPlayer ? riderPlayer.name : 'The bus rider';
+export function BusScreen({ view, actions, onOpenRules, utilityAction }: BusScreenProps) {
+  const riderName = view.rider.name;
 
-  const currentBusCard = state.busCards[state.busIndex] ?? null;
+  const currentBusCard = view.busCards[view.busIndex] ?? null;
   const isFlipped = currentBusCard?.flipped ?? false;
-  const drinks = currentBusCard ? busCardDrinks(currentBusCard.card) : 0;
+  const drinks = currentBusCard?.card ? busCardDrinks(currentBusCard.card) : 0;
   const isSafe = isFlipped && drinks === 0;
-  const cardNum = state.busIndex + 1;
+  const cardNum = view.busIndex + 1;
 
   return (
     <div className={styles.root}>
@@ -40,9 +35,9 @@ export function BusScreen({ state, dispatch, onOpenRules, onQuit }: BusScreenPro
 
       {/* Bus cards row */}
       <div className={styles.busCardsArea} role="group" aria-label="Bus cards">
-        {state.busCards.map((busCard, idx) => {
-          const isPast = idx < state.busIndex;
-          const isCurrent = idx === state.busIndex;
+        {view.busCards.map((busCard, idx) => {
+          const isPast = idx < view.busIndex;
+          const isCurrent = idx === view.busIndex;
           const cardState = isCurrent
             ? 'highlight'
             : isPast
@@ -52,7 +47,7 @@ export function BusScreen({ state, dispatch, onOpenRules, onQuit }: BusScreenPro
           return (
             <div key={idx} className={styles.busCardSlot}>
               <Card
-                card={busCard.card}
+                card={busCard.card ?? undefined}
                 faceUp={busCard.flipped}
                 state={cardState}
                 className={styles.busCard}
@@ -64,7 +59,7 @@ export function BusScreen({ state, dispatch, onOpenRules, onQuit }: BusScreenPro
 
       {/* Progress */}
       <p className={styles.progress}>
-        Card {cardNum} of {state.busCards.length}
+        Card {cardNum} of {view.busCards.length}
       </p>
 
       {/* Action zone */}
@@ -73,7 +68,8 @@ export function BusScreen({ state, dispatch, onOpenRules, onQuit }: BusScreenPro
           <button
             type="button"
             className={styles.primaryBtn}
-            onClick={() => dispatch({ type: 'FLIP_BUS' })}
+            onClick={() => actions.flipBus?.(view.busIndex)}
+            disabled={!actions.flipBus}
           >
             Flip card {cardNum} of 10
           </button>
@@ -89,7 +85,8 @@ export function BusScreen({ state, dispatch, onOpenRules, onQuit }: BusScreenPro
             <button
               type="button"
               className={styles.primaryBtn}
-              onClick={() => dispatch({ type: 'NEXT_BUS' })}
+              onClick={() => actions.nextBus?.(view.busIndex)}
+              disabled={!actions.nextBus}
             >
               Next card
             </button>
@@ -102,9 +99,9 @@ export function BusScreen({ state, dispatch, onOpenRules, onQuit }: BusScreenPro
         <button type="button" className={styles.utilBtn} onClick={onOpenRules}>
           House rules
         </button>
-        <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={onQuit}>
-          End game
-        </button>
+        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={utilityAction.onActivate}>
+          {utilityAction.label}
+        </button>}
       </div>
     </div>
   );

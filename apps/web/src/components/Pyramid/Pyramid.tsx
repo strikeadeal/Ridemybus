@@ -7,18 +7,18 @@
  */
 
 import { Card } from '../Card/Card';
-import type { PyramidRow } from '@ridemybus/game-core';
+import type { PyramidGameView } from '@ridemybus/protocol';
 import { rowDrinks } from '@ridemybus/game-core';
 import styles from './Pyramid.module.css';
 
 export interface PyramidProps {
-  pyramid: PyramidRow[];
+  pyramid: PyramidGameView['pyramid'];
   /** 0-based flat cursor over all pyramid cards (base→apex, left→right). */
   flipIndex: number;
 }
 
 /** Convert a flat index to { rowIndex, colIndex } */
-function flatToRowCol(pyramid: PyramidRow[], flat: number): { rowIndex: number; colIndex: number } {
+function flatToRowCol(pyramid: PyramidGameView['pyramid'], flat: number): { rowIndex: number; colIndex: number } {
   let remaining = flat;
   for (let ri = 0; ri < pyramid.length; ri++) {
     if (remaining < pyramid[ri].length) {
@@ -57,7 +57,7 @@ export function Pyramid({ pyramid, flipIndex }: PyramidProps) {
                 return (
                   <div key={colIdx} className={styles.cardSlot}>
                     <Card
-                      card={pyramidCard.card}
+                      card={pyramidCard.card ?? undefined}
                       faceUp={pyramidCard.flipped}
                       state={cardState}
                       className={styles.pyramidCard}

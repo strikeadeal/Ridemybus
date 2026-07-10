@@ -5,32 +5,30 @@
  */
 
 import { useState } from 'react';
-import type { GameState, GameAction, Rank } from '@ridemybus/game-core';
+import type { Rank } from '@ridemybus/game-core';
 import { rowDrinks, matchingHolders } from '@ridemybus/game-core';
+import type { PyramidCardView, PyramidGameView } from '@ridemybus/protocol';
+import type { GameUiProps } from '../game-ui/types';
 import { Pyramid } from '../components/Pyramid/Pyramid';
 import { Hand } from '../components/Hand/Hand';
 import styles from './PyramidScreen.module.css';
 
-export interface PyramidScreenProps {
-  state: GameState;
-  dispatch: (a: GameAction) => void;
-  onOpenRules: () => void;
-  onQuit: () => void;
-}
+export type PyramidScreenProps = GameUiProps & { view: PyramidGameView };
 
-export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidScreenProps) {
+export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRules, utilityAction }: PyramidScreenProps) {
   // Track a pending lay-down: { playerId, cardId } waiting for a target selection
   const [pendingLay, setPendingLay] = useState<{ playerId: string; cardId: string } | null>(null);
   // Announce line for recent lay-downs
   const [announce, setAnnounce] = useState<string | null>(null);
 
   // Find the current pyramid card
-  const { currentCard, currentRowIdx } = getCurrentPyramidCard(state);
+  const { currentCard, currentRowIdx } = getCurrentPyramidCard(view);
   const isFlipped = currentCard?.flipped ?? false;
 
   // Who holds a matching rank?
-  const matchRank = (isFlipped && currentCard) ? currentCard.card.rank : null;
-  const holderIds = matchRank != null ? matchingHolders(state.hands, matchRank as Rank) : [];
+  const matchRank = currentCard?.flipped ? currentCard.card.rank : null;
+  const holderIds = matchRank != null ? matchingHolders(view.hands, matchRank as Rank) : [];
+  const pyramidCardId = currentCard?.card?.id ?? `pyramid-${view.flipIndex}`;
 
   function handleCardTap(playerId: string, cardId: string) {
     // Open target picker
@@ -39,16 +37,11 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
 
   function handleTargetPick(targetId: string) {
     if (!pendingLay) return;
-    dispatch({
-      type: 'LAY_DOWN',
-      playerId: pendingLay.playerId,
-      cardId: pendingLay.cardId,
-      targetId,
-    });
+    actions.layDown?.(pyramidCardId, pendingLay.playerId, pendingLay.cardId, targetId);
 
     // Build announce line
-    const sourcePlayer = state.players.find(p => p.id === pendingLay.playerId);
-    const targetPlayer = state.players.find(p => p.id === targetId);
+    const sourcePlayer = view.players.find(p => p.id === pendingLay.playerId);
+    const targetPlayer = view.players.find(p => p.id === targetId);
     const drinks = currentRowIdx != null ? rowDrinks(currentRowIdx) : 1;
     const drinkWord = drinks === 1 ? 'drink' : 'drinks';
     if (sourcePlayer && targetPlayer) {
@@ -66,8 +59,8 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
 
       {/* Pyramid display */}
       <div className={styles.pyramidArea}>
-        {state.pyramid.length > 0 && (
-          <Pyramid pyramid={state.pyramid} flipIndex={state.flipIndex} />
+        {view.pyramid.length > 0 && (
+          <Pyramid pyramid={view.pyramid} flipIndex={view.flipIndex} />
         )}
       </div>
 
@@ -83,7 +76,8 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
             <button
               type="button"
               className={styles.primaryBtn}
-              onClick={() => dispatch({ type: 'FLIP_PYRAMID' })}
+              onClick={() => actions.flipPyramid?.(pyramidCardId)}
+              disabled={!actions.flipPyramid}
             >
               Flip this card
             </button>
@@ -107,8 +101,9 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
               className={styles.primaryBtn}
               onClick={() => {
                 setAnnounce(null);
-                dispatch({ type: 'NEXT_PYRAMID' });
+                actions.nextPyramid?.(pyramidCardId);
               }}
+              disabled={!actions.nextPyramid}
             >
               Next card
             </button>
@@ -128,7 +123,7 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
           <div className={styles.targetSheet} onClick={e => e.stopPropagation()}>
             <p className={styles.targetTitle}>Who drinks?</p>
             <div className={styles.targetList}>
-              {state.players
+              {view.players
                 .filter(p => p.id !== pendingLay.playerId)
                 .map(target => (
                   <button
@@ -156,15 +151,15 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
       <div className={styles.handsArea}>
         <p className={styles.handsLabel}>Hands</p>
         <div className={styles.handsList}>
-          {state.players.map(player => (
+          {view.players.map(player => (
             <Hand
               key={player.id}
               playerId={player.id}
               playerName={player.name}
-              cards={state.hands[player.id] ?? []}
+              cards={view.hands[player.id] ?? []}
               matchRank={matchRank as Rank | null}
               onCardTap={
-                isFlipped && holderIds.includes(player.id)
+                isFlipped && holderIds.includes(player.id) && controllablePlayerIds.includes(player.id) && actions.layDown
                   ? handleCardTap
                   : undefined
               }
@@ -178,9 +173,9 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
         <button type="button" className={styles.utilBtn} onClick={onOpenRules}>
           House rules
         </button>
-        <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={onQuit}>
-          End game
-        </button>
+        {utilityAction && <button type="button" className={`${styles.utilBtn} ${styles.quitBtn}`} onClick={utilityAction.onActivate}>
+          {utilityAction.label}
+        </button>}
       </div>
     </div>
   );
@@ -189,13 +184,13 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
 /* ---------------------------------------------------------------------------
    Helper: locate the current pyramid card by flat flipIndex.
 --------------------------------------------------------------------------- */
-function getCurrentPyramidCard(state: GameState): {
-  currentCard: import('@ridemybus/game-core').PyramidCard | null;
+function getCurrentPyramidCard(view: PyramidGameView): {
+  currentCard: PyramidCardView | null;
   currentRowIdx: number | null;
 } {
-  let remaining = state.flipIndex;
-  for (let ri = 0; ri < state.pyramid.length; ri++) {
-    const row = state.pyramid[ri];
+  let remaining = view.flipIndex;
+  for (let ri = 0; ri < view.pyramid.length; ri++) {
+    const row = view.pyramid[ri];
     if (remaining < row.length) {
       return { currentCard: row[remaining], currentRowIdx: ri };
     }

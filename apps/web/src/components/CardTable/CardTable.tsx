@@ -26,8 +26,10 @@ import { Card } from '../Card/Card';
 import styles from './CardTable.module.css';
 
 export interface CardTableProps {
-  /** Cards already revealed this turn, in deal order. Max 4. */
-  revealed: CardType[];
+  /** Four safe card slots. Hidden cards are represented by null. */
+  cards: Array<CardType | null>;
+  /** Number of cards revealed publicly, including spectator-hidden faces. */
+  revealedCount: number;
   /** Current stage index, 0–3. */
   stage: number;
   /** If true, the pending (face-down) card animates as a fresh deal. */
@@ -45,7 +47,8 @@ export interface CardTableProps {
 }
 
 export function CardTable({
-  revealed,
+  cards,
+  revealedCount,
   stage,
   pendingFlip = false,
   lastCorrect = null,
@@ -54,20 +57,21 @@ export function CardTable({
 }: CardTableProps) {
   // The turn is "complete" when all 4 cards have been revealed (stage === 4)
   // or revealed.length === 4.
-  const turnComplete = stage >= 4 || revealed.length >= 4;
+  const turnComplete = revealedCount >= 4;
 
   // Build the slot array: 4 slots total.
   // slot 0 = stage 0 (colour), …, slot 3 = stage 3 (suit).
   const slots = Array.from({ length: 4 }, (_, i) => {
-    const card = revealed[i] ?? null;
-    const isLastRevealed = i === revealed.length - 1 && card !== null;
-    const isActive = i === stage && !turnComplete;
+    const card = cards[i] ?? null;
+    const isRevealed = i < revealedCount;
+    const isLastRevealed = i === revealedCount - 1;
+    const isActive = i === stage && !isRevealed && !turnComplete;
 
     let cardState: 'default' | 'dimmed' | 'highlight' = 'default';
     if (isLastRevealed && lastCorrect === true)  cardState = 'highlight';
     if (isLastRevealed && lastCorrect === false) cardState = 'dimmed';
 
-    return { card, isActive, cardState };
+    return { card, isRevealed, isActive, cardState };
   });
 
   const wrapperClass = [styles.wrapper, className].filter(Boolean).join(' ');
@@ -75,13 +79,13 @@ export function CardTable({
   return (
     <div className={wrapperClass} style={style} role="group" aria-label="Card table">
       <div className={styles.row}>
-        {slots.map(({ card, isActive, cardState }, i) => {
+        {slots.map(({ card, isRevealed, isActive, cardState }, i) => {
           // A slot is visible (rendered) if a card has been or will be dealt here.
           // Slots past the current active one are empty.
-          const isVisible = card !== null || isActive;
+          const isVisible = isRevealed || isActive;
           if (!isVisible) return null;
 
-          const isFaceUp = card !== null && !isActive;
+          const isFaceUp = card !== null && isRevealed;
           // The active (pending) slot gets a deal-in animation if pendingFlip is set.
           const isDealIn = isActive && pendingFlip;
 

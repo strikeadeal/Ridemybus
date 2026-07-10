@@ -3,17 +3,15 @@
  * Full-screen statement with recap. Two options: play again or new roster.
  */
 
-import type { GameState, GameAction } from '@ridemybus/game-core';
+import type { GameOverGameView } from '@ridemybus/protocol';
+import type { GameUiProps } from '../game-ui/types';
 import styles from './GameOverScreen.module.css';
 
-export interface GameOverScreenProps {
-  state: GameState;
-  dispatch: (a: GameAction) => void;
-}
+export type GameOverScreenProps = GameUiProps & { view: GameOverGameView };
 
-export function GameOverScreen({ state, dispatch }: GameOverScreenProps) {
-  const riderPlayer = state.players.find(p => p.id === state.busRiderId);
-  const nobodyRode = state.busRiderId === null;
+export function GameOverScreen({ view, actions }: GameOverScreenProps) {
+  const riderPlayer = view.rider;
+  const nobodyRode = view.nobodyRode;
 
   return (
     <div className={`${styles.overlay} ${nobodyRode ? styles.cleared : styles.ridden}`}>
@@ -35,14 +33,16 @@ export function GameOverScreen({ state, dispatch }: GameOverScreenProps) {
         <button
           type="button"
           className={styles.primaryBtn}
-          onClick={() => dispatch({ type: 'PLAY_AGAIN' })}
+          onClick={actions.playAgain}
+          disabled={!actions.playAgain}
         >
           Play again
         </button>
         <button
           type="button"
           className={styles.secondaryBtn}
-          onClick={() => dispatch({ type: 'RESET' })}
+          onClick={actions.returnLobby}
+          disabled={!actions.returnLobby}
         >
           New roster
         </button>
