@@ -46,3 +46,16 @@ it('clears room state and blocks commands until a changed session receives a sna
   act(() => result.current.command({ type: 'start_game' }));
   expect(HookSocket.instances[1].sent).toHaveLength(0);
 });
+
+it('preserves the last snapshot across manual retry and accepts a newer snapshot', async () => {
+  saveSession({ roomCode: 'ABC234', seatId: 'seat-1', reconnectToken: 'secret' });
+  const api = { requestSocketTicket: vi.fn().mockResolvedValue({ protocolVersion: 1, ticket: 'ticket', expiresInMs: 30_000 }) } as unknown as OnlineApi;
+  const { result } = renderHook(() => useOnlineRoom('ABC234', { api, environment: { WebSocketImpl: HookSocket as unknown as typeof WebSocket, setTimeoutImpl: setTimeout, clearTimeoutImpl: clearTimeout, windowImpl: window, documentImpl: document } }));
+  await act(async () => {});
+  act(() => { HookSocket.instances[0].open(); HookSocket.instances[0].message({ type: 'snapshot', protocolVersion: 1, view: view() }); });
+  act(() => result.current.retry());
+  await act(async () => {});
+  expect(result.current.view?.revision).toBe(3);
+  act(() => { HookSocket.instances[1].open(); HookSocket.instances[1].message({ type: 'snapshot', protocolVersion: 1, view: { ...view(), revision: 4 } }); });
+  expect(result.current.view?.revision).toBe(4);
+});

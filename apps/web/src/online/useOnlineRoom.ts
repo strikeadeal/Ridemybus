@@ -22,15 +22,18 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
   const pending = useRef(new Set<string>());
   const reconnectRef = useRef<(() => void) | null>(null);
 
-  const start = useCallback(() => {
-    setView(null); viewRef.current = null;
-    setError(null); pending.current.clear();
+  const start = useCallback((resetSession = false) => {
+    if (resetSession) {
+      setView(null); viewRef.current = null;
+      pending.current.clear();
+    }
+    setError(null);
     setStatus('connecting');
     const session = loadSession(roomCode);
     if (!session) { setStatus('missing-session'); return; }
     socketRef.current?.close();
     const socket = new RoomSocket(apiRef.current, envRef.current); socketRef.current = socket;
-    reconnectRef.current = start;
+    reconnectRef.current = () => start(false);
     void socket.connect(session, {
       onStatus: setStatus,
       onError: issue => setError(issue.code),
@@ -45,7 +48,7 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
     }).catch(() => setError('SERVER_UNAVAILABLE'));
   }, [roomCode]);
 
-  useEffect(() => { start(); return () => { socketRef.current?.close(); socketRef.current = null; }; }, [start]);
+  useEffect(() => { start(true); return () => { socketRef.current?.close(); socketRef.current = null; }; }, [start]);
 
   const command = useCallback((action: CommandAction) => {
     const current = viewRef.current;
