@@ -561,14 +561,14 @@ export const CommandActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('begin_turn') }).strict(),
   z.object({ type: z.literal('guess'), guess: GuessSchema }).strict(),
   z.object({ type: z.literal('advance_stage') }).strict(),
-  z.object({ type: z.literal('flip_pyramid'), pyramidCardId: IdSchema }).strict(),
+  z.object({ type: z.literal('flip_pyramid') }).strict(),
   z.object({
     type: z.literal('lay_down'),
     pyramidCardId: IdSchema,
     cardId: IdSchema,
     targetId: IdSchema,
   }).strict(),
-  z.object({ type: z.literal('next_pyramid'), pyramidCardId: IdSchema }).strict(),
+  z.object({ type: z.literal('next_pyramid') }).strict(),
   z.object({ type: z.literal('flip_bus'), busIndex: z.number().int().min(0).max(9) }).strict(),
   z.object({ type: z.literal('next_bus'), busIndex: z.number().int().min(0).max(9) }).strict(),
   z.object({ type: z.literal('play_again') }).strict(),
@@ -977,7 +977,7 @@ Expected: FAIL because `applyRoomCommand` is missing.
 
 - [ ] **Step 3: Map room commands to deterministic game actions**
 
-Use one exhaustive switch. `start_game` copies current seats into a fresh `initialState.players`, dispatches `START_GAME`, and sets room status `active`. Map Phase One, pyramid, and bus actions to the corresponding game-core actions after policy checks. Validate `pyramidCardId` and `busIndex` against current state before dispatch. `end_round` returns to lobby with `game: null`; `play_again` retains the locked roster; `return_lobby` unlocks and clears the game.
+Use one exhaustive switch. `start_game` copies current seats into a fresh `initialState.players`, dispatches `START_GAME`, and sets room status `active`. Map Phase One, pyramid, and bus actions to the corresponding game-core actions after policy checks. Resolve pyramid progression from the authoritative `flipIndex`; validate the face-up `pyramidCardId` for `lay_down` and `busIndex` against current state before dispatch. `end_round` returns to lobby with `game: null`; `play_again` retains the locked roster; `return_lobby` unlocks and clears the game.
 
 Write `gameDependencies.ts` so production shuffling is also injected:
 
@@ -1299,9 +1299,9 @@ export interface GameUiActions {
   beginTurn?(): void;
   guess?(guess: Guess): void;
   advanceStage?(): void;
-  flipPyramid?(pyramidCardId: string): void;
+  flipPyramid?(): void;
   layDown?(pyramidCardId: string, playerId: string, cardId: string, targetId: string): void;
-  nextPyramid?(pyramidCardId: string): void;
+  nextPyramid?(): void;
   flipBus?(busIndex: number): void;
   nextBus?(busIndex: number): void;
   playAgain?(): void;
@@ -1700,7 +1700,7 @@ Test `begin_turn`, `advance_stage`, face-down spectator slots, and correct/drink
 
 - [ ] **Step 2: Write pyramid, bus, and completion permission tests**
 
-Assert the host sends `flip_pyramid`, `next_pyramid`, `flip_bus`, and `next_bus` with current IDs/indexes. Assert an eligible guest sends `lay_down` with current pyramid ID, own card ID, and another seat ID. Assert a non-host has no shared progression buttons. Assert only the host sees play-again/return-lobby controls. Assert **Leave room** closes a guest transport and returns Home without sending a domain command or deleting the saved reconnect session.
+Assert the host sends payload-free `flip_pyramid` and `next_pyramid` commands, plus `flip_bus` and `next_bus` with the current index. Assert an eligible guest sends `lay_down` with the current face-up pyramid ID, own card ID, and another seat ID. Assert a non-host has no shared progression buttons. Assert only the host sees play-again/return-lobby controls. Assert **Leave room** closes a guest transport and returns Home without sending a domain command or deleting the saved reconnect session.
 
 ```tsx
 it('submits only the current player’s matching card', async () => {
@@ -1740,7 +1740,7 @@ const actions: GameUiActions = {
   guess: allowed.has('guess') ? guess => command({ type: 'guess', guess }) : undefined,
   advanceStage: allowed.has('advance_stage') ? () => command({ type: 'advance_stage' }) : undefined,
   flipPyramid: allowed.has('flip_pyramid')
-    ? pyramidCardId => command({ type: 'flip_pyramid', pyramidCardId }) : undefined,
+    ? () => command({ type: 'flip_pyramid' }) : undefined,
   layDown: allowed.has('lay_down')
     ? (pyramidCardId, playerId, cardId, targetId) => {
         if (playerId !== view.selfSeatId) return;
@@ -1748,7 +1748,7 @@ const actions: GameUiActions = {
       }
     : undefined,
   nextPyramid: allowed.has('next_pyramid')
-    ? pyramidCardId => command({ type: 'next_pyramid', pyramidCardId }) : undefined,
+    ? () => command({ type: 'next_pyramid' }) : undefined,
   flipBus: allowed.has('flip_bus') ? busIndex => command({ type: 'flip_bus', busIndex }) : undefined,
   nextBus: allowed.has('next_bus') ? busIndex => command({ type: 'next_bus', busIndex }) : undefined,
   playAgain: allowed.has('play_again') ? () => command({ type: 'play_again' }) : undefined,
