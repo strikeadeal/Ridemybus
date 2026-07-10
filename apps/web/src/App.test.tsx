@@ -60,7 +60,7 @@ describe('mode shell', () => {
 
   it('requires user acceptance before activating a waiting update', async () => {
     const acceptUpdate = vi.fn(async () => undefined);
-    let announce = () => undefined;
+    let announce: () => void = () => undefined;
     render(<App registerUpdates={callback => { announce = callback; }} acceptUpdate={acceptUpdate} />);
     announce();
     expect(await screen.findByRole('button', { name: 'Update ready' })).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('mode shell', () => {
   it('defers a waiting update while an online room is not in a safe state', async () => {
     window.history.replaceState(null, '', '/Ridemybus/?room=ABC234');
     const acceptUpdate = vi.fn(async () => undefined);
-    let announce = () => undefined;
+    let announce: () => void = () => undefined;
     render(<App registerUpdates={callback => { announce = callback; }} acceptUpdate={acceptUpdate} />);
     announce();
     expect(screen.queryByRole('button', { name: 'Update ready' })).not.toBeInTheDocument();
