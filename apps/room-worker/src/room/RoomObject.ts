@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  CommandEnvelopeSchema,
   CreateRoomRequestSchema,
   CreateRoomResponseSchema,
   JoinRoomRequestSchema,
@@ -8,20 +9,43 @@ import {
   RoomCodeSchema,
   SocketTicketInternalRequestSchema,
   SocketTicketResponseSchema,
+  ServerMessageSchema,
+  PROTOCOL_VERSION as MESSAGE_PROTOCOL_VERSION,
+  PUBLIC_ERROR_MESSAGE,
 } from '@ridemybus/protocol';
+import { freshDeck } from '@ridemybus/game-core';
 import type { Env } from '../env';
 import { HttpError, json, parseJson, roomErrorResponse } from '../http';
-import { createRoomState, issueTicket, joinRoom } from './membership';
-import { loadRoom, renewRoomExpiry, saveRoom } from './persistence';
+import { consumeTicket, createRoomState, expireRoom, issueTicket, joinRoom } from './membership';
+import { loadRoom, renewRoomExpiry, saveRoom, TOMBSTONE_TTL_MS } from './persistence';
 import { projectRoom } from './projection';
+import { applyRoomCommand } from './commands';
+import type { StoredRoom } from './state';
 
 const InitializeSchema = CreateRoomRequestSchema.extend({ roomCode: RoomCodeSchema }).strict();
 const JoinSchema = JoinRoomRequestSchema.extend({ roomCode: RoomCodeSchema }).strict();
 
 export class RoomObject extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    ctx.blockConcurrencyWhile(async () => {
+      const room = await loadRoom(ctx.storage);
+      if (!room || room.status === 'expired') return;
+      const live = new Set(ctx.getWebSockets().map(socket => this.attachment(socket)?.socketId));
+      const now = Date.now();
+      const seats = room.seats.map(seat => seat.socketId && !live.has(seat.socketId)
+        ? { ...seat, socketId: null, offlineSince: now, pauseVisibleAt: now + 5_000 } : seat);
+      if (seats.some((seat, index) => seat !== room.seats[index])) await saveRoom(ctx.storage, { ...room, seats });
+      await this.scheduleNextAlarm({ ...room, seats });
+    });
+  }
+
   async fetch(request: Request): Promise<Response> {
     try {
       const path = new URL(request.url).pathname;
+      const url = new URL(request.url);
+      if (request.method === 'GET' && url.pathname === '/socket') return await this.openSocket(url);
       if (request.method !== 'POST') throw new HttpError(404, 'ROOM_NOT_FOUND');
       if (path === '/initialize') {
         const input = await parseJson(request, InitializeSchema);
@@ -67,5 +91,115 @@ export class RoomObject extends DurableObject<Env> {
     } catch (error) {
       return roomErrorResponse(error);
     }
+  }
+
+  private attachment(socket: WebSocket): { seatId: string; socketId: string; protocolVersion: 1 } | null {
+    try { return socket.deserializeAttachment(); } catch { return null; }
+  }
+
+  private async openSocket(url: URL): Promise<Response> {
+    const room = await loadRoom(this.ctx.storage);
+    if (!room) throw new HttpError(404, 'ROOM_NOT_FOUND');
+    const ticket = url.searchParams.get('ticket');
+    if (!ticket) throw new HttpError(401, 'INVALID_CREDENTIAL');
+    const consumed = await consumeTicket(room, ticket, Date.now());
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    const socketId = crypto.randomUUID();
+    const previous = this.ctx.getWebSockets(`seat:${consumed.seatId}`);
+    const updated: StoredRoom = { ...consumed.room, seats: consumed.room.seats.map(seat => seat.id === consumed.seatId
+      ? { ...seat, socketId, offlineSince: null, pauseVisibleAt: null } : seat) };
+    await saveRoom(this.ctx.storage, updated);
+    server.serializeAttachment({ seatId: consumed.seatId, socketId, protocolVersion: 1 });
+    for (const old of previous) {
+      try { old.close(4001, 'Replaced by a newer connection'); } catch { /* stale runtime socket */ }
+    }
+    this.ctx.acceptWebSocket(server, [`seat:${consumed.seatId}`]);
+    await this.scheduleNextAlarm(updated);
+    await this.broadcast(updated);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const attachment = this.attachment(socket);
+    const room = await loadRoom(this.ctx.storage);
+    if (!attachment || !room || room.status === 'expired') return socket.close(1011, 'Room unavailable');
+    let raw: unknown;
+    try { raw = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message)); } catch { raw = null; }
+    const parsed = CommandEnvelopeSchema.safeParse(raw);
+    if (!parsed.success) {
+      this.send(socket, { type: 'error', protocolVersion: MESSAGE_PROTOCOL_VERSION, clientCommandId: null,
+        code: 'INVALID_MESSAGE', message: PUBLIC_ERROR_MESSAGE.INVALID_MESSAGE, view: projectRoom(room, attachment.seatId, Date.now()) });
+      return;
+    }
+    const result = applyRoomCommand(room, attachment.seatId, parsed.data, {
+      createPlayerId: () => crypto.randomUUID(), createDeck: () => freshDeck(Math.random),
+    }, Date.now());
+    await saveRoom(this.ctx.storage, result.room);
+    await this.scheduleNextAlarm(result.room);
+    if (result.ok) {
+      this.send(socket, { type: 'ack', protocolVersion: MESSAGE_PROTOCOL_VERSION, clientCommandId: parsed.data.clientCommandId, revision: result.revision });
+      if (!result.duplicate) await this.broadcast(result.room);
+    } else {
+      this.send(socket, { type: 'error', protocolVersion: MESSAGE_PROTOCOL_VERSION, clientCommandId: parsed.data.clientCommandId,
+        code: result.code, message: result.message, view: projectRoom(result.room, attachment.seatId, Date.now()) });
+    }
+  }
+
+  async webSocketClose(socket: WebSocket): Promise<void> { await this.disconnect(socket); }
+  async webSocketError(socket: WebSocket): Promise<void> { await this.disconnect(socket); }
+
+  private async disconnect(socket: WebSocket): Promise<void> {
+    const attachment = this.attachment(socket);
+    const room = await loadRoom(this.ctx.storage);
+    if (!attachment || !room || room.status === 'expired') return;
+    const seat = room.seats.find(item => item.id === attachment.seatId);
+    if (seat?.socketId !== attachment.socketId) return;
+    const now = Date.now();
+    const updated = { ...room, seats: room.seats.map(item => item.id === seat.id
+      ? { ...item, socketId: null, offlineSince: now, pauseVisibleAt: now + 5_000 } : item) };
+    await saveRoom(this.ctx.storage, updated);
+    await this.scheduleNextAlarm(updated);
+    await this.broadcast(updated);
+  }
+
+  private send(socket: WebSocket, value: unknown): void { socket.send(JSON.stringify(ServerMessageSchema.parse(value))); }
+  private async broadcast(room: StoredRoom): Promise<void> {
+    const now = Date.now();
+    for (const socket of this.ctx.getWebSockets()) {
+      const attachment = this.attachment(socket);
+      const current = attachment && room.seats.find(seat => seat.id === attachment.seatId)?.socketId === attachment.socketId;
+      if (attachment && current) {
+        try { this.send(socket, { type: 'snapshot', protocolVersion: MESSAGE_PROTOCOL_VERSION, view: projectRoom(room, attachment.seatId, now) }); }
+        catch { /* close/error callback owns presence changes */ }
+      }
+    }
+  }
+
+  private async scheduleNextAlarm(room: StoredRoom): Promise<void> {
+    const deadlines = room.expiredAt === null
+      ? [...room.seats.map(seat => seat.pauseVisibleAt), room.expiresAt]
+      : [room.expiredAt + TOMBSTONE_TTL_MS];
+    const concrete = deadlines.filter((value): value is number => value !== null);
+    if (concrete.length) await this.ctx.storage.setAlarm(Math.min(...concrete));
+  }
+
+  async alarm(): Promise<void> {
+    const room = await loadRoom(this.ctx.storage);
+    if (!room) return;
+    const now = Date.now();
+    if (room.expiredAt !== null && now >= room.expiredAt + TOMBSTONE_TTL_MS) {
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+    if (room.status !== 'expired' && now >= room.expiresAt) {
+      const expired = expireRoom(room, now);
+      await saveRoom(this.ctx.storage, expired);
+      for (const socket of this.ctx.getWebSockets()) socket.close(4004, 'Room expired');
+      await this.scheduleNextAlarm(expired);
+      return;
+    }
+    await this.scheduleNextAlarm(room);
+    await this.broadcast(room);
   }
 }

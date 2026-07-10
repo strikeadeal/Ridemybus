@@ -80,6 +80,16 @@ async function route(request: Request, env: Env): Promise<Response> {
     }
     if (request.method === 'POST' && url.pathname === '/rooms') return await create(request, env, origin);
 
+    const socketMatch = url.pathname.match(/^\/rooms\/([^/]+)\/socket$/);
+    if (request.method === 'GET' && socketMatch?.[1]) {
+      const code = normalizedCode(socketMatch[1]);
+      const ticket = url.searchParams.get('ticket');
+      if (!ticket) throw new HttpError(401, 'INVALID_CREDENTIAL');
+      return objectFor(env, code).fetch(`https://room.internal/socket?ticket=${encodeURIComponent(ticket)}`, {
+        headers: { upgrade: 'websocket' },
+      });
+    }
+
     const match = url.pathname.match(/^\/rooms\/([^/]+)\/(join|socket-ticket)$/);
     if (request.method !== 'POST' || !match?.[1] || !match[2]) throw new HttpError(404, 'ROOM_NOT_FOUND');
     const code = normalizedCode(match[1]);

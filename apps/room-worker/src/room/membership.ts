@@ -123,5 +123,14 @@ export async function consumeTicket(room: StoredRoom, ticket: string, now: numbe
 }
 
 export function expireRoom(room: StoredRoom, now: number): StoredRoom {
-  return { ...room, status: 'expired', tickets: [], updatedAt: now, expiredAt: now };
+  return {
+    ...room,
+    status: 'expired',
+    seats: [],
+    game: null,
+    tickets: [],
+    processedCommands: [],
+    updatedAt: now,
+    expiredAt: now,
+  };
 }
