@@ -6,7 +6,10 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 45_000,
   expect: { timeout: 10_000 },
-  use: { baseURL: 'http://127.0.0.1:5173' },
+  use: {
+    baseURL: 'http://127.0.0.1:5173',
+    trace: 'retain-on-failure',
+  },
   webServer: [
     {
       command: 'npm run dev -w @ridemybus/room-worker -- --ip 127.0.0.1 --port 8787 --var ALLOWED_ORIGINS:http://127.0.0.1:5173',
