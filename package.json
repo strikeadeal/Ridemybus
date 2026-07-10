@@ -1,31 +1,13 @@
 {
-  "name": "ride-the-bus",
+  "name": "ride-the-bus-monorepo",
   "private": true,
   "version": "1.0.0",
-  "type": "module",
-  "description": "Ride the Bus — a back-room card drinking game, built as an installable iPhone PWA.",
+  "workspaces": ["packages/*", "apps/*"],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:web": "npm run dev -w @ridemybus/web"
   },
-  "dependencies": {
-    "@fontsource/im-fell-english-sc": "^5.0.0",
-    "@fontsource/spectral": "^5.0.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
-  },
-  "devDependencies": {
-    "@types/node": "^22.19.21",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "sharp": "^0.35.1",
-    "typescript": "^5.6.3",
-    "vite": "^5.4.11",
-    "vite-plugin-pwa": "^0.21.1",
-    "vitest": "^2.1.8"
-  }
+  "engines": { "node": ">=20" }
 }
