@@ -79,6 +79,12 @@ test('two iPhones pause and reconnect without leaking cards', async ({ browser }
   await bob.goto(`/Ridemybus/?room=${roomCode}`);
   await expect(bob.getByRole('group', { name: 'Card table' })).toBeVisible();
   await expect(alice.getByRole('group', { name: 'Card table' })).toBeVisible();
+  await expect(bob.getByLabel(bobPrivateCardName, { exact: true })).toBeVisible();
+  await expect(alice.getByLabel(bobPrivateCardName, { exact: true })).toHaveCount(0);
+  await expect(bob.getByLabel('Stage 1 of 4: Red or Black')).toBeVisible();
+  await expect(alice.getByLabel('Stage 1 of 4: Red or Black')).toBeVisible();
+  await expect(bob.getByRole('button', { name: 'Next stage' })).toBeVisible();
+  await expect(alice.getByRole('button', { name: 'Next stage' })).toHaveCount(0);
   await expect(alice.getByRole('status')).toHaveCount(0);
   await expect.poll(async () => revision(bob)).toBe(await revision(alice));
   expect(await revision(alice)).toBeGreaterThan(0);

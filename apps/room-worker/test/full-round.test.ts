@@ -27,7 +27,7 @@ interface SeatConnection {
 class SixSeatRoomHarness {
   readonly seats: SeatConnection[] = [];
   readonly ownerCardIds = new Set<string>();
-  readonly spectatorLeakChecks: Array<{ payload: string; ownerCardIds: string[] }> = [];
+  readonly phaseOneSpectatorSnapshots: Array<{ receivingSeatId: string; payload: string }> = [];
   roomCode = '';
   initialRevision = 0;
   private commandNumber = 0;
@@ -71,7 +71,16 @@ class SixSeatRoomHarness {
     socket.addEventListener('message', event => {
       const message = ServerMessageSchema.parse(JSON.parse(String(event.data)));
       seat.messages.push(message);
-      if (message.type === 'snapshot') seat.latest = message.view;
+      if (message.type === 'snapshot') {
+        seat.latest = message.view;
+        if ((message.view.game?.phase === 'handoff' || message.view.game?.phase === 'playing')
+          && message.view.game.activePlayerId !== message.view.selfSeatId) {
+          this.phaseOneSpectatorSnapshots.push({
+            receivingSeatId: message.view.selfSeatId,
+            payload: JSON.stringify(message.view),
+          });
+        }
+      }
     });
     this.seats.push(seat);
     await this.waitUntil(() => Boolean(seat.latest));
@@ -110,12 +119,6 @@ class SixSeatRoomHarness {
         const revealed = owner.game.cards[owner.game.revealedCount - 1];
         if (!revealed) throw new Error('owner card missing');
         this.ownerCardIds.add(revealed.id);
-        const activeOwnerCardIds = owner.game.cards.filter((card): card is Card => card !== null).map(card => card.id);
-        for (const [index, spectator] of this.seats.entries()) {
-          if (index !== seatIndex) this.spectatorLeakChecks.push({
-            payload: JSON.stringify(spectator.latest), ownerCardIds: activeOwnerCardIds,
-          });
-        }
         await this.command(seatIndex, { type: 'advance_stage' });
       }
     }
@@ -137,9 +140,16 @@ class SixSeatRoomHarness {
 
   expectNoPhaseOneLeaks() {
     expect(this.ownerCardIds.size).toBe(24);
-    expect(this.spectatorLeakChecks).toHaveLength(24 * 5);
-    for (const { payload, ownerCardIds } of this.spectatorLeakChecks) {
-      for (const cardId of ownerCardIds) expect(payload).not.toContain(`\"id\":\"${cardId}\"`);
+    expect(this.phaseOneSpectatorSnapshots.length).toBeGreaterThan(24 * 5);
+    const ownerCardsBySeat = new Map(this.seats.map((seat, index) => [
+      seat.id,
+      this.deck.slice(index * 4, index * 4 + 4).map(card => card.id),
+    ]));
+    for (const { receivingSeatId, payload } of this.phaseOneSpectatorSnapshots) {
+      for (const [ownerSeatId, cardIds] of ownerCardsBySeat) {
+        if (ownerSeatId === receivingSeatId) continue;
+        for (const cardId of cardIds) expect(payload).not.toContain(`\"id\":\"${cardId}\"`);
+      }
     }
   }
 
