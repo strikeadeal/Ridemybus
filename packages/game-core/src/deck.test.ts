@@ -2,6 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { buildDeck, buildPyramid, shuffle, freshDeck } from './deck';
 import { SUITS, RANKS, PYRAMID_ROW_SIZES } from './types';
 
+function makeRng(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) & 0xffffffff;
+    return (s >>> 0) / 0x100000000;
+  };
+}
+
 describe('buildDeck', () => {
   it('produces exactly 52 cards', () => {
     expect(buildDeck()).toHaveLength(52);
@@ -62,12 +70,12 @@ describe('buildDeck', () => {
 describe('shuffle', () => {
   it('returns the same length array', () => {
     const arr = [1, 2, 3, 4, 5];
-    expect(shuffle([...arr])).toHaveLength(5);
+    expect(shuffle([...arr], makeRng(1))).toHaveLength(5);
   });
 
   it('is a permutation (same elements)', () => {
     const deck = buildDeck();
-    const shuffled = shuffle([...deck]);
+    const shuffled = shuffle([...deck], makeRng(2));
     expect(shuffled).toHaveLength(52);
     const originalIds = new Set(deck.map((c) => c.id));
     for (const card of shuffled) {
@@ -76,14 +84,6 @@ describe('shuffle', () => {
   });
 
   it('is deterministic with a seeded RNG', () => {
-    // Simple LCG seeded RNG for determinism
-    function makeRng(seed: number) {
-      let s = seed;
-      return () => {
-        s = (s * 1664525 + 1013904223) & 0xffffffff;
-        return (s >>> 0) / 0x100000000;
-      };
-    }
     const deck1 = buildDeck();
     const deck2 = buildDeck();
     const r1 = shuffle(deck1, makeRng(42));
@@ -91,24 +91,23 @@ describe('shuffle', () => {
     expect(r1.map((c) => c.id)).toEqual(r2.map((c) => c.id));
   });
 
-  it('produces a different order from the input (probabilistic)', () => {
+  it('produces a different order from the input', () => {
     const deck = buildDeck();
     const original = deck.map((c) => c.id).join(',');
-    const shuffled = shuffle([...deck]);
+    const shuffled = shuffle([...deck], makeRng(3));
     const shuffledOrder = shuffled.map((c) => c.id).join(',');
-    // With 52 cards the probability of matching original order is astronomically small
     expect(shuffledOrder).not.toBe(original);
   });
 });
 
 describe('freshDeck', () => {
   it('returns 52 unique cards', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(4));
     expect(deck).toHaveLength(52);
     expect(new Set(deck.map((c) => c.id)).size).toBe(52);
   });
 
-  it('accepts an optional RNG', () => {
+  it('uses the supplied RNG', () => {
     let counter = 0;
     const rng = () => {
       counter++;
@@ -122,26 +121,26 @@ describe('freshDeck', () => {
 
 describe('buildPyramid', () => {
   it('consumes exactly 15 cards from the deck', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(5));
     const { cursor } = buildPyramid(deck, 0);
     expect(cursor).toBe(15);
   });
 
   it('advances cursor by 15 when starting at offset', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(6));
     const startCursor = 10;
     const { cursor } = buildPyramid(deck, startCursor);
     expect(cursor).toBe(startCursor + 15);
   });
 
   it('builds 5 rows', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(7));
     const { rows } = buildPyramid(deck, 0);
     expect(rows).toHaveLength(5);
   });
 
   it('row sizes match PYRAMID_ROW_SIZES (5/4/3/2/1)', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(8));
     const { rows } = buildPyramid(deck, 0);
     for (let i = 0; i < PYRAMID_ROW_SIZES.length; i++) {
       expect(rows[i]).toHaveLength(PYRAMID_ROW_SIZES[i]);
@@ -149,7 +148,7 @@ describe('buildPyramid', () => {
   });
 
   it('rows[0] is the base with row=0', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(9));
     const { rows } = buildPyramid(deck, 0);
     for (const card of rows[0]) {
       expect(card.row).toBe(0);
@@ -157,14 +156,14 @@ describe('buildPyramid', () => {
   });
 
   it('rows[4] is the apex with row=4', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(10));
     const { rows } = buildPyramid(deck, 0);
     expect(rows[4]).toHaveLength(1);
     expect(rows[4][0].row).toBe(4);
   });
 
   it('each card has the correct row index', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(11));
     const { rows } = buildPyramid(deck, 0);
     for (let ri = 0; ri < rows.length; ri++) {
       for (const cell of rows[ri]) {
@@ -174,7 +173,7 @@ describe('buildPyramid', () => {
   });
 
   it('all cards start flipped=false with empty laidBy', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(12));
     const { rows } = buildPyramid(deck, 0);
     for (const row of rows) {
       for (const cell of row) {
@@ -196,7 +195,7 @@ describe('buildPyramid', () => {
   });
 
   it('all pyramid card ids are unique', () => {
-    const deck = freshDeck();
+    const deck = freshDeck(makeRng(13));
     const { rows } = buildPyramid(deck, 0);
     const ids = rows.flatMap((row) => row.map((cell) => cell.card.id));
     expect(new Set(ids).size).toBe(15);

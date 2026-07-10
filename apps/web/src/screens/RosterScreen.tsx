@@ -1,5 +1,10 @@
 import { useState, useRef } from 'react';
-import type { GameState, GameAction } from '@ridemybus/game-core';
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  type GameState,
+  type GameAction,
+} from '@ridemybus/game-core';
 import styles from './RosterScreen.module.css';
 
 export interface RosterScreenProps {
@@ -14,7 +19,7 @@ export function RosterScreen({ state, dispatch, onOpenRules }: RosterScreenProps
 
   function handleAdd() {
     const name = inputValue.trim();
-    if (!name) return;
+    if (!name || state.players.length >= MAX_PLAYERS) return;
     dispatch({ type: 'ADD_PLAYER', name });
     setInputValue('');
     inputRef.current?.focus();
@@ -26,7 +31,8 @@ export function RosterScreen({ state, dispatch, onOpenRules }: RosterScreenProps
     }
   }
 
-  const canStart = state.players.length >= 1;
+  const canAdd = state.players.length < MAX_PLAYERS;
+  const canStart = state.players.length >= MIN_PLAYERS && state.players.length <= MAX_PLAYERS;
 
   return (
     <div className={styles.root}>
@@ -49,13 +55,14 @@ export function RosterScreen({ state, dispatch, onOpenRules }: RosterScreenProps
           autoCorrect="off"
           autoCapitalize="words"
           spellCheck={false}
+          disabled={!canAdd}
           aria-label="Player name"
         />
         <button
           type="button"
           className={styles.addBtn}
           onClick={handleAdd}
-          disabled={inputValue.trim().length === 0}
+          disabled={!canAdd || inputValue.trim().length === 0}
           aria-label="Add player"
         >
           Add
@@ -64,7 +71,7 @@ export function RosterScreen({ state, dispatch, onOpenRules }: RosterScreenProps
 
       {state.players.length === 0 ? (
         <div className={styles.emptyState}>
-          <p className={styles.emptyText}>Add a player to deal the first hand.</p>
+          <p className={styles.emptyText}>Add 2–6 players to deal the first hand.</p>
         </div>
       ) : (
         <ul className={styles.playerList} aria-label="Players">

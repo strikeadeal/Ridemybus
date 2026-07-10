@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { gameReducer, initialState } from './reducer';
+import { initialState } from './reducer';
 import { GameState, GameAction, Card } from './types';
 import { buildDeck, freshDeck } from './deck';
+import { createGameReducer, MAX_PLAYERS, MIN_PLAYERS } from './index';
 
 // Helper: dispatch a sequence of actions from a starting state
 function dispatch(state: GameState, ...actions: GameAction[]): GameState {
@@ -16,6 +17,13 @@ function makeRng(seed: number) {
     return (s >>> 0) / 0x100000000;
   };
 }
+
+let nextPlayerId = 0;
+let nextDeckSeed = 1;
+const gameReducer = createGameReducer({
+  createPlayerId: () => `test-player-${nextPlayerId++}`,
+  createDeck: () => freshDeck(makeRng(nextDeckSeed++)),
+});
 
 // ---------------------------------------------------------------------------
 describe('initialState', () => {
@@ -36,6 +44,35 @@ describe('initialState', () => {
 
 // ---------------------------------------------------------------------------
 describe('ADD_PLAYER', () => {
+  it('uses injected player ids and deck order', () => {
+    const deck = buildDeck().reverse();
+    const ids = ['injected-id', 'injected-id-2'];
+    const reduce = createGameReducer({
+      createPlayerId: () => ids.shift()!,
+      createDeck: () => deck,
+    });
+    const withPlayer = reduce(initialState, { type: 'ADD_PLAYER', name: ' Alice ' });
+    const withTwo = reduce(withPlayer, { type: 'ADD_PLAYER', name: 'Bob' });
+    const started = reduce(withTwo, { type: 'START_GAME' });
+    expect(withPlayer.players[0]).toEqual({ id: 'injected-id', name: 'Alice' });
+    expect(started.deck).toEqual(deck);
+  });
+
+  it(`requires ${MIN_PLAYERS} through ${MAX_PLAYERS} players`, () => {
+    const reduce = createGameReducer({
+      createPlayerId: (() => { let id = 0; return () => `p${id++}`; })(),
+      createDeck: buildDeck,
+    });
+    const one = reduce(initialState, { type: 'ADD_PLAYER', name: 'Solo' });
+    expect(reduce(one, { type: 'START_GAME' }).phase).toBe('roster');
+    let six = initialState;
+    for (let i = 0; i < MAX_PLAYERS; i += 1) {
+      six = reduce(six, { type: 'ADD_PLAYER', name: `P${i + 1}` });
+    }
+    expect(reduce(six, { type: 'START_GAME' }).phase).toBe('handoff');
+    expect(reduce(six, { type: 'ADD_PLAYER', name: 'P7' })).toBe(six);
+  });
+
   it('adds a player with a trimmed name', () => {
     const s = gameReducer(initialState, { type: 'ADD_PLAYER', name: '  Alice  ' });
     expect(s.players).toHaveLength(1);
@@ -117,6 +154,7 @@ describe('START_GAME', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     expect(s.phase).toBe('handoff');
@@ -127,6 +165,7 @@ describe('START_GAME', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     expect(s.deck).toHaveLength(52);
@@ -137,6 +176,7 @@ describe('START_GAME', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     expect(s.dealCursor).toBe(0);
@@ -146,6 +186,7 @@ describe('START_GAME', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     expect(s.hands).toEqual({});
@@ -159,6 +200,7 @@ describe('BEGIN_TURN', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'BEGIN_TURN' },
     );
@@ -169,6 +211,7 @@ describe('BEGIN_TURN', () => {
     const withPlayer = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     const deckAfterStart = withPlayer.deck.map((c) => c.id);
@@ -180,6 +223,7 @@ describe('BEGIN_TURN', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'BEGIN_TURN' },
     );
@@ -190,6 +234,7 @@ describe('BEGIN_TURN', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'BEGIN_TURN' },
     );
@@ -200,7 +245,7 @@ describe('BEGIN_TURN', () => {
 // ---------------------------------------------------------------------------
 // Helpers for known-deck tests
 
-function stateWithKnownDeck(deck: Card[], players = ['Alice']): GameState {
+function stateWithKnownDeck(deck: Card[], players = ['Alice', 'Bob']): GameState {
   let s = initialState;
   for (const name of players) {
     s = gameReducer(s, { type: 'ADD_PLAYER', name });
@@ -211,7 +256,7 @@ function stateWithKnownDeck(deck: Card[], players = ['Alice']): GameState {
   return s;
 }
 
-// Known deck: first 4 cards map to all-correct guesses for one player
+// Known deck: first 4 cards map to all-correct guesses for the first player
 const c0: Card = { id: '5H', rank: 5,  suit: 'hearts' };   // stage 0: red
 const c1: Card = { id: '9S', rank: 9,  suit: 'spades' };   // stage 1: higher (9>5)
 const c2: Card = { id: '7D', rank: 7,  suit: 'diamonds' }; // stage 2: inside [5,9]
@@ -230,6 +275,20 @@ const bigFiller: Card[] = Array.from({ length: 63 }, (_, i) => ({
   suit: 'spades' as const,
 }));
 const knownDeck: Card[] = [c0, c1, c2, c3, ...filler];
+
+function completeCurrentTurn(state: GameState): GameState {
+  return dispatch(
+    gameReducer(state, { type: 'BEGIN_TURN' }),
+    { type: 'GUESS', guess: 'red' },
+    { type: 'ADVANCE_STAGE' },
+    { type: 'GUESS', guess: 'higher' },
+    { type: 'ADVANCE_STAGE' },
+    { type: 'GUESS', guess: 'inside' },
+    { type: 'ADVANCE_STAGE' },
+    { type: 'GUESS', guess: 'hearts' },
+    { type: 'ADVANCE_STAGE' },
+  );
+}
 
 // ---------------------------------------------------------------------------
 describe('GUESS — stage mechanics', () => {
@@ -314,7 +373,7 @@ describe('ADVANCE_STAGE', () => {
     expect(s2.stage).toBe(1);
   });
 
-  it('after stage 3, stores hand for solo player and transitions to pyramid', () => {
+  it('after stage 3, stores the first hand and transitions after the roster finishes', () => {
     const s = stateWithKnownDeck(knownDeck);
     const playerId = s.players[0].id;
     const s2 = dispatch(s,
@@ -327,9 +386,11 @@ describe('ADVANCE_STAGE', () => {
       { type: 'GUESS', guess: 'hearts' },  // stage 3
       { type: 'ADVANCE_STAGE' },
     );
-    expect(s2.phase).toBe('pyramid');
+    expect(s2.phase).toBe('handoff');
     expect(s2.hands[playerId]).toHaveLength(4);
-    expect(s2.pyramid).toHaveLength(5); // 5 rows
+    const finished = completeCurrentTurn(s2);
+    expect(finished.phase).toBe('pyramid');
+    expect(finished.pyramid).toHaveLength(5); // 5 rows
   });
 
   it('even with wrong guesses, player keeps all 4 cards (no bust)', () => {
@@ -345,15 +406,59 @@ describe('ADVANCE_STAGE', () => {
       { type: 'GUESS', guess: 'spades' }, // wrong (KH is hearts)
       { type: 'ADVANCE_STAGE' },
     );
-    // Should transition to pyramid, not stay in playing
-    expect(s2.phase).toBe('pyramid');
     // Player still has 4 cards despite all wrong
     expect(s2.hands[playerId]).toHaveLength(4);
+    expect(completeCurrentTurn(s2).phase).toBe('pyramid');
   });
 });
 
 // ---------------------------------------------------------------------------
 describe('Multi-player Phase One — shared deck', () => {
+  it('uses one 52-card deck for a complete six-player game', () => {
+    const reduce = createGameReducer({
+      createPlayerId: (() => { let id = 0; return () => `six-player-${id++}`; })(),
+      createDeck: buildDeck,
+    });
+    let s = initialState;
+    for (let i = 0; i < MAX_PLAYERS; i += 1) {
+      s = reduce(s, { type: 'ADD_PLAYER', name: `P${i + 1}` });
+    }
+    s = reduce(s, { type: 'START_GAME' });
+
+    for (let player = 0; player < MAX_PLAYERS; player += 1) {
+      s = reduce(s, { type: 'BEGIN_TURN' });
+      s = [
+        { type: 'GUESS', guess: 'red' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'higher' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'inside' },
+        { type: 'ADVANCE_STAGE' },
+        { type: 'GUESS', guess: 'hearts' },
+        { type: 'ADVANCE_STAGE' },
+      ].reduce((state, action) => reduce(state, action as GameAction), s);
+    }
+
+    for (let card = 0; card < 15; card += 1) {
+      s = reduce(s, { type: 'FLIP_PYRAMID' });
+      s = reduce(s, { type: 'NEXT_PYRAMID' });
+    }
+    for (let card = 0; card < 10; card += 1) {
+      s = reduce(s, { type: 'FLIP_BUS' });
+      s = reduce(s, { type: 'NEXT_BUS' });
+    }
+
+    const dealtIds = [
+      ...Object.values(s.hands).flatMap((hand) => hand.map((card) => card.id)),
+      ...s.pyramid.flatMap((row) => row.map((cell) => cell.card.id)),
+      ...s.busCards.map(({ card }) => card.id),
+    ];
+    expect(s.phase).toBe('gameOver');
+    expect(s.dealCursor).toBe(49);
+    expect(dealtIds).toHaveLength(49);
+    expect(new Set(dealtIds).size).toBe(49);
+  });
+
   it('shared deck is never reshuffled between players', () => {
     // Two players, inject known 67-card deck
     const twoPlayerDeck: Card[] = [...knownDeck.slice(0, 4), ...bigFiller];
@@ -473,20 +578,11 @@ describe('Pyramid built after last player', () => {
     let s = initialState;
     s = dispatch(s,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     s = { ...s, deck: buildDeck(), dealCursor: 0 };
-    s = gameReducer(s, { type: 'BEGIN_TURN' });
-    s = dispatch(s,
-      { type: 'GUESS', guess: 'red' },
-      { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'higher' },
-      { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'inside' },
-      { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'hearts' },
-      { type: 'ADVANCE_STAGE' },
-    );
+    for (let player = 0; player < 2; player += 1) s = completeCurrentTurn(s);
     expect(s.phase).toBe('pyramid');
     expect(s.pyramid).toHaveLength(5);
     expect(s.pyramid[0]).toHaveLength(5); // base
@@ -501,20 +597,11 @@ describe('Pyramid built after last player', () => {
     let s = initialState;
     s = dispatch(s,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     s = { ...s, deck, dealCursor: 0 };
-    s = gameReducer(s, { type: 'BEGIN_TURN' });
-    s = dispatch(s,
-      { type: 'GUESS', guess: 'red' },
-      { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'higher' },
-      { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'inside' },
-      { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'hearts' },
-      { type: 'ADVANCE_STAGE' },
-    );
+    for (let player = 0; player < 2; player += 1) s = completeCurrentTurn(s);
     const handIds = new Set(
       Object.values(s.hands).flatMap((h) => h.map((c) => c.id)),
     );
@@ -528,16 +615,11 @@ describe('Pyramid built after last player', () => {
     let s = initialState;
     s = dispatch(s,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     s = { ...s, deck: buildDeck(), dealCursor: 0 };
-    s = gameReducer(s, { type: 'BEGIN_TURN' });
-    s = dispatch(s,
-      { type: 'GUESS', guess: 'red' },     { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'higher' },  { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'inside' },  { type: 'ADVANCE_STAGE' },
-      { type: 'GUESS', guess: 'hearts' },  { type: 'ADVANCE_STAGE' },
-    );
+    for (let player = 0; player < 2; player += 1) s = completeCurrentTurn(s);
     expect(s.flipIndex).toBe(0);
   });
 });
@@ -581,7 +663,7 @@ function buildPyramidState(handRanks: number[][] = [[7, 9, 11, 13]]): GameState 
     hands,
     pyramid: pyramidRows,
     flipIndex: 0,
-    deck: [],
+    deck: buildDeck(),
     dealCursor: 0,
     activePlayer: 0,
   };
@@ -745,6 +827,16 @@ describe('NEXT_PYRAMID', () => {
     expect(s2.busCards).toHaveLength(10);
     expect(s2.busCards.every((bc) => !bc.flipped)).toBe(true);
   });
+
+  it('keeps pyramid state unchanged when the original deck cannot supply 10 bus cards', () => {
+    const s = {
+      ...buildPyramidState([[2, 9, 11, 13]]),
+      deck: buildDeck(),
+      dealCursor: 43,
+      flipIndex: 14,
+    };
+    expect(gameReducer(s, { type: 'NEXT_PYRAMID' })).toBe(s);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -812,6 +904,7 @@ describe('PLAY_AGAIN', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'PLAY_AGAIN' },
     );
@@ -822,6 +915,7 @@ describe('PLAY_AGAIN', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'PLAY_AGAIN' },
     );
@@ -833,6 +927,7 @@ describe('PLAY_AGAIN', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'PLAY_AGAIN' },
     );
@@ -843,6 +938,7 @@ describe('PLAY_AGAIN', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'PLAY_AGAIN' },
     );
@@ -856,6 +952,7 @@ describe('PLAY_AGAIN', () => {
     let s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     const deck1 = s.deck.map((c) => c.id).join(',');
@@ -872,6 +969,7 @@ describe('RESET', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'RESET' },
     );
@@ -895,6 +993,7 @@ describe('RESET', () => {
     const s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
       { type: 'BEGIN_TURN' },
       { type: 'RESET' },
@@ -924,6 +1023,7 @@ describe('State immutability', () => {
     let s = dispatch(
       initialState,
       { type: 'ADD_PLAYER', name: 'Alice' },
+      { type: 'ADD_PLAYER', name: 'Bob' },
       { type: 'START_GAME' },
     );
     s = { ...s, deck, dealCursor: 0 };

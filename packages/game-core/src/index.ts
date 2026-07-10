@@ -48,4 +48,6 @@ export {
 } from './rules';
 
 // Reducer
-export { gameReducer, initialState } from './reducer';
+export { initialState, MAX_PLAYERS, MIN_PLAYERS } from './reducer';
+export { createGameReducer, reduceGame } from './dependencies';
+export type { GameDependencies, GameReducer } from './dependencies';

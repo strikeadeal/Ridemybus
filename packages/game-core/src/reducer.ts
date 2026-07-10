@@ -6,8 +6,12 @@ import {
   STAGE_DRINKS,
   STAGE_ORDER,
 } from './types';
-import { buildPyramid, freshDeck } from './deck';
+import { buildPyramid } from './deck';
 import { determineBusRider, resolveGuess } from './rules';
+import type { GameDependencies } from './dependencies';
+
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 6;
 
 export const initialState: GameState = {
   phase: 'roster',
@@ -35,12 +39,16 @@ function clearTurnFields(): Partial<GameState> {
   };
 }
 
-export function gameReducer(state: GameState, action: GameAction): GameState {
+export function gameReducerWithDependencies(
+  state: GameState,
+  action: GameAction,
+  dependencies: GameDependencies,
+): GameState {
   switch (action.type) {
     case 'ADD_PLAYER': {
       const name = action.name.trim();
-      if (!name) return state;
-      const player = { id: crypto.randomUUID(), name };
+      if (!name || state.players.length >= MAX_PLAYERS) return state;
+      const player = { id: dependencies.createPlayerId(), name };
       return { ...state, players: [...state.players, player] };
     }
 
@@ -63,8 +71,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'START_GAME': {
-      if (state.players.length === 0) return state;
-      const deck = freshDeck();
+      if (
+        state.players.length < MIN_PLAYERS ||
+        state.players.length > MAX_PLAYERS
+      ) return state;
+      const deck = dependencies.createDeck();
       return {
         ...state,
         activePlayer: 0,
@@ -228,19 +239,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         return { ...state, flipIndex: nextFlipIndex, phase: 'gameOver' };
       }
 
-      // Deal 10 bus cards
-      let busSourceCards: import('./types').Card[];
-      let newDealCursor = state.dealCursor;
+      if (state.deck.length - state.dealCursor < BUS_CARD_COUNT) return state;
 
-      if (state.deck.length - state.dealCursor >= BUS_CARD_COUNT) {
-        busSourceCards = state.deck.slice(state.dealCursor, state.dealCursor + BUS_CARD_COUNT);
-        newDealCursor = state.dealCursor + BUS_CARD_COUNT;
-      } else {
-        // Not enough cards — use a fresh deck
-        const fresh = freshDeck();
-        busSourceCards = fresh.slice(0, BUS_CARD_COUNT);
-        // newDealCursor stays at state.dealCursor (fresh deck not stored in state.deck)
-      }
+      const busSourceCards = state.deck.slice(
+        state.dealCursor,
+        state.dealCursor + BUS_CARD_COUNT,
+      );
+      const newDealCursor = state.dealCursor + BUS_CARD_COUNT;
 
       const busCards = busSourceCards.map((card) => ({ card, flipped: false }));
 
@@ -278,7 +283,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'PLAY_AGAIN': {
-      const deck = freshDeck();
+      const deck = dependencies.createDeck();
       return {
         ...state,
         activePlayer: 0,

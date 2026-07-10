@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from 'react';
-import { gameReducer, initialState } from '@ridemybus/game-core';
+import { initialState } from '@ridemybus/game-core';
+import { browserGameReducer } from './local/browserGameReducer';
 import { RosterScreen } from './screens/RosterScreen';
 import { GameScreen } from './screens/GameScreen';
 import { PyramidScreen } from './screens/PyramidScreen';
@@ -13,7 +14,7 @@ import { RulesSheet } from './screens/RulesSheet';
  * sits over every screen — the table's edge, always present.
  */
 export function App() {
-  const [state, dispatch] = useReducer(gameReducer, initialState);
+  const [state, dispatch] = useReducer(browserGameReducer, initialState);
   const [rulesOpen, setRulesOpen] = useState(false);
 
   const openRules = () => setRulesOpen(true);

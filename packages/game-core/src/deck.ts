@@ -37,10 +37,10 @@ export function buildDeck(): Card[] {
 /**
  * Fisher–Yates in-place shuffle.
  * @param arr  The array to shuffle (will be mutated).
- * @param rng  Optional RNG for deterministic tests; defaults to Math.random.
+ * @param rng  RNG source supplied by the runtime boundary.
  * @returns    The same array, shuffled.
  */
-export function shuffle<T>(arr: T[], rng: () => number = Math.random): T[] {
+export function shuffle<T>(arr: T[], rng: () => number): T[] {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     const tmp = arr[i];
@@ -51,7 +51,7 @@ export function shuffle<T>(arr: T[], rng: () => number = Math.random): T[] {
 }
 
 /** Convenience: build + shuffle a fresh 52-card deck. */
-export function freshDeck(rng?: () => number): Card[] {
+export function freshDeck(rng: () => number): Card[] {
   return shuffle(buildDeck(), rng);
 }
 
