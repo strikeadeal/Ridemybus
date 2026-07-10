@@ -19,7 +19,8 @@ describe('mode shell', () => {
 
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: /joining room abc234/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /you’ve been invited/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/room code/i)).toHaveValue('ABC234');
     expect(window.location.pathname).toBe('/Ridemybus/');
   });
 
