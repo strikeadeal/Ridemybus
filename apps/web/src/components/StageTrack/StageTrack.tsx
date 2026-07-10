@@ -1,4 +1,4 @@
-import { STAGE_ORDER, STAGE_LABEL } from '../../game/types';
+import { STAGE_ORDER, STAGE_LABEL } from '@ridemybus/game-core';
 import styles from './StageTrack.module.css';
 
 export interface StageTrackProps {

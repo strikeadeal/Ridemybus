@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
-import type { GameState, GameAction, Suit, Guess, Card } from '../game/types';
-import { STAGE_ORDER, STAGE_LABEL } from '../game/types';
+import type { GameState, GameAction, Suit, Guess, Card } from '@ridemybus/game-core';
+import { STAGE_ORDER, STAGE_LABEL } from '@ridemybus/game-core';
 import { StageTrack } from '../components/StageTrack/StageTrack';
 import { Choice } from '../components/Choice/Choice';
 import styles from './GameScreen.module.css';
@@ -247,4 +247,3 @@ function ChoiceButtons({ stageId, onGuess, disabled }: ChoiceButtonsProps) {
     }
   }
 }
-

@@ -21,7 +21,7 @@
  */
 
 import React from 'react';
-import type { Card as CardType } from '../../game/types';
+import type { Card as CardType } from '@ridemybus/game-core';
 import { Card } from '../Card/Card';
 import styles from './CardTable.module.css';
 

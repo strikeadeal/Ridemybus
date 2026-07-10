@@ -4,8 +4,8 @@
  * Face cards and aces cost drinks; number cards are safe.
  */
 
-import type { GameState, GameAction } from '../game/types';
-import { busCardDrinks } from '../game';
+import type { GameState, GameAction } from '@ridemybus/game-core';
+import { busCardDrinks } from '@ridemybus/game-core';
 import { Card } from '../components/Card/Card';
 import styles from './BusScreen.module.css';
 

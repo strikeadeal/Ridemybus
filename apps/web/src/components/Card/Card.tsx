@@ -14,8 +14,7 @@
  */
 
 import React, { useRef } from 'react';
-import type { Card as CardType, Suit } from '../../game/types';
-import type { CardProps } from '../../game/types';
+import type { Card as CardType, Suit, CardProps } from '@ridemybus/game-core';
 import styles from './Card.module.css';
 
 /* ---------- helpers ------------------------------------------------------- */

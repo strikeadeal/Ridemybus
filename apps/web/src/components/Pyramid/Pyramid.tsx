@@ -7,8 +7,8 @@
  */
 
 import { Card } from '../Card/Card';
-import type { PyramidRow } from '../../game/types';
-import { rowDrinks } from '../../game/rules';
+import type { PyramidRow } from '@ridemybus/game-core';
+import { rowDrinks } from '@ridemybus/game-core';
 import styles from './Pyramid.module.css';
 
 export interface PyramidProps {

@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import type { GameState, GameAction } from '../game/types';
+import type { GameState, GameAction } from '@ridemybus/game-core';
 import styles from './RosterScreen.module.css';
 
 export interface RosterScreenProps {

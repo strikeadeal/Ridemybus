@@ -5,8 +5,8 @@
  */
 
 import { useState } from 'react';
-import type { GameState, GameAction, Rank } from '../game/types';
-import { rowDrinks, matchingHolders } from '../game';
+import type { GameState, GameAction, Rank } from '@ridemybus/game-core';
+import { rowDrinks, matchingHolders } from '@ridemybus/game-core';
 import { Pyramid } from '../components/Pyramid/Pyramid';
 import { Hand } from '../components/Hand/Hand';
 import styles from './PyramidScreen.module.css';
@@ -190,7 +190,7 @@ export function PyramidScreen({ state, dispatch, onOpenRules, onQuit }: PyramidS
    Helper: locate the current pyramid card by flat flipIndex.
 --------------------------------------------------------------------------- */
 function getCurrentPyramidCard(state: GameState): {
-  currentCard: import('../game/types').PyramidCard | null;
+  currentCard: import('@ridemybus/game-core').PyramidCard | null;
   currentRowIdx: number | null;
 } {
   let remaining = state.flipIndex;

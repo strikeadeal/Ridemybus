@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState } from 'react';
-import { gameReducer, initialState } from './game';
+import { gameReducer, initialState } from '@ridemybus/game-core';
 import { RosterScreen } from './screens/RosterScreen';
 import { GameScreen } from './screens/GameScreen';
 import { PyramidScreen } from './screens/PyramidScreen';

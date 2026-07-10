@@ -3,7 +3,7 @@
  * Full-screen statement with recap. Two options: play again or new roster.
  */
 
-import type { GameState, GameAction } from '../game/types';
+import type { GameState, GameAction } from '@ridemybus/game-core';
 import styles from './GameOverScreen.module.css';
 
 export interface GameOverScreenProps {

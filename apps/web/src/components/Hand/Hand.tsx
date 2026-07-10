@@ -3,7 +3,7 @@
  * When matchRank is set, cards matching that rank are tappable lay-down targets.
  */
 
-import type { Card, Rank } from '../../game/types';
+import type { Card, Rank } from '@ridemybus/game-core';
 import { Card as CardComponent } from '../Card/Card';
 import styles from './Hand.module.css';
 
