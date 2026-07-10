@@ -76,7 +76,7 @@ export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRule
             <button
               type="button"
               className={styles.primaryBtn}
-              onClick={() => actions.flipPyramid?.(pyramidCardId)}
+              onClick={actions.flipPyramid}
               disabled={!actions.flipPyramid}
             >
               Flip this card
@@ -101,7 +101,7 @@ export function PyramidScreen({ view, actions, controllablePlayerIds, onOpenRule
               className={styles.primaryBtn}
               onClick={() => {
                 setAnnounce(null);
-                actions.nextPyramid?.(pyramidCardId);
+                actions.nextPyramid?.();
               }}
               disabled={!actions.nextPyramid}
             >

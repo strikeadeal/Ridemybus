@@ -59,4 +59,19 @@ describe('projectLocalGame', () => {
     expect(projectLocalGame(pyramidState).phase).toBe('pyramid');
     expect(JSON.stringify(projectLocalGame(busState))).not.toContain('"deck"');
   });
+
+  it('keeps an unflipped pyramid card identifier out of the safe view', () => {
+    const hiddenCard = deck[8];
+    const pyramidState: GameState = {
+      ...base,
+      phase: 'pyramid',
+      pyramid: [5, 4, 3, 2, 1].map((size, row) =>
+        deck.slice(8 + row, 8 + row + size).map(card => ({
+          card, row, flipped: false, laidBy: [],
+        })),
+      ),
+    };
+    const serialized = JSON.stringify(projectLocalGame(pyramidState));
+    expect(serialized).not.toContain(hiddenCard.id);
+  });
 });

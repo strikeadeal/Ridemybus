@@ -84,6 +84,21 @@ describe('room protocol', () => {
     })).toThrow();
   });
 
+  it('keeps hidden pyramid identifiers out of progression commands', () => {
+    const envelope = {
+      type: 'command', protocolVersion: PROTOCOL_VERSION,
+      clientCommandId: 'cmd-pyramid', expectedRevision: 4,
+    } as const;
+    expect(CommandEnvelopeSchema.parse({ ...envelope, action: { type: 'flip_pyramid' } }).action)
+      .toEqual({ type: 'flip_pyramid' });
+    expect(CommandEnvelopeSchema.parse({ ...envelope, action: { type: 'next_pyramid' } }).action)
+      .toEqual({ type: 'next_pyramid' });
+    expect(() => CommandEnvelopeSchema.parse({
+      ...envelope,
+      action: { type: 'flip_pyramid', pyramidCardId: 'secret-card' },
+    })).toThrow();
+  });
+
   it('normalizes no input at the schema boundary', () => {
     expect(() => CreateRoomRequestSchema.parse({
       protocolVersion: PROTOCOL_VERSION,

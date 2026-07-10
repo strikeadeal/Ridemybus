@@ -89,7 +89,7 @@ function validateAction(room: StoredRoom, seatId: string, action: CommandAction)
     }
     case 'flip_pyramid':
     case 'next_pyramid':
-      return currentPyramidCard(room)?.card.id === action.pyramidCardId ? null : 'ACTION_INVALID';
+      return currentPyramidCard(room) ? null : 'ACTION_INVALID';
     case 'flip_bus':
     case 'next_bus':
       return room.game?.phase === 'bus' && room.game.busIndex === action.busIndex

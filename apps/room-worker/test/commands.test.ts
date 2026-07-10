@@ -48,7 +48,7 @@ const pyramid = [[{ card: cards[0], row: 0, flipped: true, laidBy: [] }]];
 const pyramidRoom = room({ game: game({ phase: 'pyramid', hands: { [aliceId]: [cards[1]], [bobId]: [cards[1]] }, pyramid }) });
 const aliceLay = command('alice-lay', { type: 'lay_down', pyramidCardId: '2S', cardId: '2H', targetId: bobId });
 const bobLay = command('bob-lay', { type: 'lay_down', pyramidCardId: '2S', cardId: '2H', targetId: aliceId });
-const nextPyramid = command('next', { type: 'next_pyramid', pyramidCardId: '2S' });
+const nextPyramid = command('next', { type: 'next_pyramid' });
 
 describe('applyRoomCommand', () => {
   it('rejects a spectator guess without changing revision', () => {
@@ -83,6 +83,15 @@ describe('applyRoomCommand', () => {
     if (!advanced.ok) throw new Error('advance must pass');
     expect(applyRoomCommand(advanced.room, aliceId, aliceLay, deps, now + 1))
       .toMatchObject({ ok: false, code: 'ACTION_STALE' });
+  });
+
+  it('rejects pyramid progression when the authoritative cursor is out of range', () => {
+    const exhausted = room({ game: game({
+      phase: 'pyramid', pyramid, flipIndex: 1,
+      hands: { [aliceId]: [], [bobId]: [] },
+    }) });
+    expect(applyRoomCommand(exhausted, aliceId, command('past-end', { type: 'next_pyramid' }), deps, now))
+      .toMatchObject({ ok: false, code: 'ACTION_FORBIDDEN' });
   });
 
   it('rejects assigning pyramid drinks to the acting player', () => {
