@@ -11,9 +11,10 @@ export interface RosterScreenProps {
   state: GameState;
   dispatch: (a: GameAction) => void;
   onOpenRules: () => void;
+  onExit?: () => void;
 }
 
-export function RosterScreen({ state, dispatch, onOpenRules }: RosterScreenProps) {
+export function RosterScreen({ state, dispatch, onOpenRules, onExit }: RosterScreenProps) {
   const [inputValue, setInputValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -107,6 +108,9 @@ export function RosterScreen({ state, dispatch, onOpenRules }: RosterScreenProps
         >
           House rules
         </button>
+        {onExit && <button type="button" className={styles.rulesBtn} onClick={onExit}>
+          Back to home
+        </button>}
       </footer>
     </div>
   );

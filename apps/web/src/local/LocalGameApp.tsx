@@ -10,7 +10,12 @@ import { BusScreen } from '../screens/BusScreen';
 import { GameOverScreen } from '../screens/GameOverScreen';
 import { RulesSheet } from '../screens/RulesSheet';
 
-export function LocalGameApp() {
+export interface LocalGameAppProps {
+  onExit?: () => void;
+  onSafeUpdateChange?: (safe: boolean) => void;
+}
+
+export function LocalGameApp({ onExit, onSafeUpdateChange }: LocalGameAppProps) {
   const [state, dispatch] = useReducer(browserGameReducer, initialState);
   const [rulesOpen, setRulesOpen] = useState(false);
 
@@ -20,6 +25,11 @@ export function LocalGameApp() {
     document.documentElement.style.backgroundColor = colour;
     document.body.style.backgroundColor = colour;
   }, [state.phase]);
+
+  useEffect(() => {
+    onSafeUpdateChange?.(state.phase === 'roster' || state.phase === 'gameOver');
+    return () => onSafeUpdateChange?.(false);
+  }, [onSafeUpdateChange, state.phase]);
 
   const actions: GameUiActions = {
     beginTurn: () => dispatch({ type: 'BEGIN_TURN' }),
@@ -37,12 +47,17 @@ export function LocalGameApp() {
     endRound: () => dispatch({ type: 'RESET' }),
   };
   const controllablePlayerIds = state.players.map(player => player.id);
-  const utilityAction = { label: 'End game' as const, onActivate: actions.endRound! };
+  const utilityAction = {
+    label: 'End game' as const,
+    onActivate: () => {
+      if (window.confirm('End this game and return home?')) onExit?.();
+    },
+  };
   const openRules = () => setRulesOpen(true);
 
   return <>
     {state.phase === 'roster' && (
-      <RosterScreen state={state} dispatch={dispatch} onOpenRules={openRules} />
+      <RosterScreen state={state} dispatch={dispatch} onOpenRules={openRules} onExit={onExit} />
     )}
     {state.phase !== 'roster' && (() => {
       const view = projectLocalGame(state);

@@ -9,7 +9,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
 
       // Statically include icons and splash screens in the precache
       includeAssets: [
@@ -86,8 +86,8 @@ export default defineConfig({
           },
         ],
 
-        // Skip waiting and claim clients immediately on update
-        skipWaiting: true,
+        // The app activates waiting workers only on home/lobby/game-over screens.
+        skipWaiting: false,
         clientsClaim: true,
       },
     }),
