@@ -8,9 +8,10 @@ interface Props {
   view: RoomView;
   command(action: CommandAction): void;
   onLeave(): void;
+  commandsEnabled?: boolean;
 }
 
-export function LobbyScreen({ view, command, onLeave }: Props) {
+export function LobbyScreen({ view, command, onLeave, commandsEnabled = true }: Props) {
   const allowed = new Set(view.allowedActions);
   const self = view.seats.find(seat => seat.id === view.selfSeatId);
   const [name, setName] = useState(self?.name ?? '');
@@ -37,7 +38,7 @@ export function LobbyScreen({ view, command, onLeave }: Props) {
   function rename(event: FormEvent) {
     event.preventDefault();
     const parsed = DisplayNameSchema.safeParse(name);
-    if (parsed.success && parsed.data !== self?.name && allowed.has('rename_self')) command({ type: 'rename_self', name: parsed.data });
+    if (commandsEnabled && parsed.success && parsed.data !== self?.name && allowed.has('rename_self')) command({ type: 'rename_self', name: parsed.data });
   }
 
   return <main className={styles.root}>
@@ -57,17 +58,17 @@ export function LobbyScreen({ view, command, onLeave }: Props) {
           <span className={styles.playerName}>{seat.name}{seat.id === view.selfSeatId && <small> You</small>}</span>
           {seat.id === view.hostSeatId && <span className={styles.hostBadge}>Host</span>}
           <span className={styles.presence}>{seat.connected ? 'Online' : 'Offline'}</span>
-          {allowed.has('remove_player') && seat.id !== view.selfSeatId && <button className={styles.remove} type="button" aria-label={`Remove ${seat.name}`} onClick={() => command({ type: 'remove_player', seatId: seat.id })}>Remove</button>}
+          {allowed.has('remove_player') && seat.id !== view.selfSeatId && <button className={styles.remove} type="button" disabled={!commandsEnabled} aria-label={`Remove ${seat.name}`} onClick={() => command({ type: 'remove_player', seatId: seat.id })}>Remove</button>}
         </li>)}
       </ul>
 
       {allowed.has('rename_self') && <form className={styles.rename} onSubmit={rename}>
         <label htmlFor="lobby-name">Your display name</label>
-        <div><input id="lobby-name" maxLength={32} value={name} onChange={event => setName(event.target.value)} /><button type="submit" disabled={!DisplayNameSchema.safeParse(name).success || name.trim() === self?.name}>Save name</button></div>
+        <div><input id="lobby-name" maxLength={32} value={name} disabled={!commandsEnabled} onChange={event => setName(event.target.value)} /><button type="submit" disabled={!commandsEnabled || !DisplayNameSchema.safeParse(name).success || name.trim() === self?.name}>Save name</button></div>
       </form>}
 
       {allowed.has('start_game') && <>
-        <button className={styles.start} type="button" disabled={!allConnected || view.seats.length < 2 || view.seats.length > 6} onClick={() => command({ type: 'start_game' })}>Start game</button>
+        <button className={styles.start} type="button" disabled={!commandsEnabled || !allConnected || view.seats.length < 2 || view.seats.length > 6} onClick={() => command({ type: 'start_game' })}>Start game</button>
         {(!allConnected || view.seats.length < 2) && <p className={styles.hint}>Everyone must be online and at least two players must join.</p>}
       </>}
       <button className={styles.leave} type="button" onClick={onLeave}>Leave room</button>

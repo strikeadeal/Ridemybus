@@ -49,6 +49,17 @@ describe('online room setup', () => {
     expect(await screen.findByText('ABC234')).toBeInTheDocument();
     expect(loadSession('ABC234')?.reconnectToken).toBe('host-secret');
     expect(window.location.search).toBe('?room=ABC234');
+    expect(screen.getByRole('button', { name: /start game/i })).toBeDisabled();
+  });
+
+  it('keeps the credential when leaving so the reserved seat can reconnect', async () => {
+    const onExit = vi.fn();
+    render(<OnlineApp api={fakeApi()} initialRoute={{ kind: 'create' }} onExit={onExit} />);
+    await userEvent.type(screen.getByLabelText(/display name/i), 'Alice');
+    await userEvent.click(screen.getByRole('button', { name: /create room/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /leave room/i }));
+    expect(onExit).toHaveBeenCalledOnce();
+    expect(loadSession('ABC234')?.reconnectToken).toBe('host-secret');
   });
 
   it('normalizes a manual room code and joins', async () => {
