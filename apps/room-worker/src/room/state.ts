@@ -37,3 +37,13 @@ export interface StoredRoom {
   expiresAt: number;
   expiredAt: number | null;
 }
+
+const MAX_PROCESSED_COMMANDS_PER_SEAT = 50;
+
+export function recordProcessedCommand(room: StoredRoom, command: ProcessedCommand): StoredRoom {
+  const retainedForSeat = room.processedCommands
+    .filter((processed) => processed.seatId === command.seatId)
+    .slice(-(MAX_PROCESSED_COMMANDS_PER_SEAT - 1));
+  const otherSeats = room.processedCommands.filter((processed) => processed.seatId !== command.seatId);
+  return { ...room, processedCommands: [...otherSeats, ...retainedForSeat, command] };
+}
