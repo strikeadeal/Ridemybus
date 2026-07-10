@@ -43,6 +43,16 @@ describe('RoomSocket', () => {
     expect(ws.close).toHaveBeenCalledWith(1002, 'Invalid server message');
   });
 
+  it('ignores late frames from a closed transport', async () => {
+    const cb = callbacks();
+    const socket = new RoomSocket(api(), environment());
+    await socket.connect(session, cb);
+    const oldSocket = FakeWebSocket.instances[0];
+    socket.close();
+    oldSocket.message(JSON.stringify({ type: 'ack', protocolVersion: 1, clientCommandId: 'late', revision: 1 }));
+    expect(cb.onMessage).not.toHaveBeenCalled();
+  });
+
   it('backs off, requests a new ticket for each retry, and close prevents retries', async () => {
     const requestSocketTicket = vi.fn().mockResolvedValue({ protocolVersion: 1, ticket: 'ticket', expiresInMs: 30_000 });
     const socket = new RoomSocket({ requestSocketTicket } as unknown as OnlineApi, environment());

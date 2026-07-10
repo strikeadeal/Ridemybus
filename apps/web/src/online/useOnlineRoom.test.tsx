@@ -30,3 +30,19 @@ it('drives state only from snapshots and sends stable command metadata', async (
   expect(JSON.parse(HookSocket.instances[0].sent[0])).toMatchObject({ clientCommandId: 'command-1', expectedRevision: 3 });
   expect(result.current.view?.revision).toBe(3);
 });
+
+it('clears room state and blocks commands until a changed session receives a snapshot', async () => {
+  saveSession({ roomCode: 'ABC234', seatId: 'seat-1', reconnectToken: 'secret-a' });
+  saveSession({ roomCode: 'DEF234', seatId: 'seat-2', reconnectToken: 'secret-b' });
+  const api = { requestSocketTicket: vi.fn().mockResolvedValue({ protocolVersion: 1, ticket: 'ticket', expiresInMs: 30_000 }) } as unknown as OnlineApi;
+  const options = { api, environment: { WebSocketImpl: HookSocket as unknown as typeof WebSocket, setTimeoutImpl: setTimeout, clearTimeoutImpl: clearTimeout, windowImpl: window, documentImpl: document }, randomUUID: () => 'command-1' };
+  const { result, rerender } = renderHook(({ code }) => useOnlineRoom(code, options), { initialProps: { code: 'ABC234' } });
+  await act(async () => {});
+  act(() => { HookSocket.instances[0].open(); HookSocket.instances[0].message({ type: 'snapshot', protocolVersion: 1, view: view() }); });
+  expect(result.current.view?.roomCode).toBe('ABC234');
+  rerender({ code: 'DEF234' });
+  await act(async () => {});
+  expect(result.current.view).toBeNull();
+  act(() => result.current.command({ type: 'start_game' }));
+  expect(HookSocket.instances[1].sent).toHaveLength(0);
+});

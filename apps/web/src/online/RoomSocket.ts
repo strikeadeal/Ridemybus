@@ -66,6 +66,7 @@ export class RoomSocket {
   }
 
   private handleFrame(socket: WebSocket, data: unknown): void {
+    if (this.stopped || socket !== this.socket) return;
     try {
       if (typeof data !== 'string') throw new Error();
       const parsedJson: unknown = JSON.parse(data);

@@ -23,6 +23,9 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
   const reconnectRef = useRef<(() => void) | null>(null);
 
   const start = useCallback(() => {
+    setView(null); viewRef.current = null;
+    setError(null); pending.current.clear();
+    setStatus('connecting');
     const session = loadSession(roomCode);
     if (!session) { setStatus('missing-session'); return; }
     socketRef.current?.close();
