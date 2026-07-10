@@ -1,4 +1,4 @@
-import { SELF } from 'cloudflare:test';
+import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import {
   CreateRoomResponseSchema,
   JoinRoomResponseSchema,
@@ -7,6 +7,7 @@ import {
   type RoomView,
 } from '@ridemybus/protocol';
 import { expect, it } from 'vitest';
+import type { RoomObject } from '../src/room/RoomObject';
 
 const origin = 'http://localhost:5173';
 
@@ -90,6 +91,17 @@ class LoadRoomHarness {
       && view.seats.some(seat => seat.id === view.selfSeatId))).toBe(true);
   }
 
+  async close() {
+    const closed = this.sockets.map(socket => new Promise<void>(resolve => {
+      if (socket.readyState === WebSocket.CLOSED) return resolve();
+      socket.addEventListener('close', () => resolve(), { once: true });
+      socket.close(1000, 'load test complete');
+    }));
+    await Promise.all(closed);
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(this.roomCode)) as DurableObjectStub<RoomObject>;
+    await runInDurableObject(stub, async (_instance, state) => { await state.storage.get('room:v1'); });
+  }
+
   private async waitUntil(predicate: () => boolean, timeoutMs = 10_000) {
     const deadline = Date.now() + timeoutMs;
     while (!predicate()) {
@@ -101,14 +113,18 @@ class LoadRoomHarness {
 
 it('isolates 20 rooms and 120 sockets', async () => {
   const rooms = await Promise.all(Array.from({ length: 20 }, (_, index) => LoadRoomHarness.create(index)));
-  const startedAt = performance.now();
-  await Promise.all(rooms.map(room => room.start()));
-  const durationMs = performance.now() - startedAt;
-  console.info(`local 20-room command duration: ${durationMs.toFixed(1)}ms`);
-  expect(durationMs).toBeLessThan(1_000);
-  expect(new Set(rooms.map(room => room.roomCode)).size).toBe(20);
-  for (const room of rooms) {
-    room.assertIsolated();
-    expect(room.latestViews.every(view => view.revision === room.initialRevision + 1)).toBe(true);
+  try {
+    const startedAt = performance.now();
+    await Promise.all(rooms.map(room => room.start()));
+    const durationMs = performance.now() - startedAt;
+    console.info(`local 20-room command duration: ${durationMs.toFixed(1)}ms`);
+    expect(durationMs).toBeLessThan(1_000);
+    expect(new Set(rooms.map(room => room.roomCode)).size).toBe(20);
+    for (const room of rooms) {
+      room.assertIsolated();
+      expect(room.latestViews.every(view => view.revision === room.initialRevision + 1)).toBe(true);
+    }
+  } finally {
+    await Promise.all(rooms.map(room => room.close()));
   }
 }, 30_000);
