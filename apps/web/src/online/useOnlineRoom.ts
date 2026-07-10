@@ -5,6 +5,7 @@ import { RoomSocket, browserRoomSocketEnvironment, type RoomSocketEnvironment, t
 import { loadSession } from './sessionStore';
 
 export interface UseOnlineRoomOptions { api?: OnlineApi; environment?: RoomSocketEnvironment; randomUUID?: () => string; }
+interface PendingCommand { action: AllowedAction; sentRevision: number; }
 export interface OnlineRoomState {
   status: RoomSocketStatus | 'missing-session'; view: RoomView | null; error: string | null;
   pendingActions: readonly AllowedAction[];
@@ -20,7 +21,7 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
   const [error, setError] = useState<string | null>(null);
   const socketRef = useRef<RoomSocket | null>(null);
   const viewRef = useRef<RoomView | null>(null);
-  const pending = useRef(new Map<string, AllowedAction>());
+  const pending = useRef(new Map<string, PendingCommand>());
   const [pendingActions, setPendingActions] = useState<AllowedAction[]>([]);
   const reconnectRef = useRef<(() => void) | null>(null);
 
@@ -41,15 +42,22 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
       onStatus: setStatus,
       onError: issue => setError(issue.code),
       onMessage: message => {
-        if (message.type === 'snapshot') { viewRef.current = message.view; setView(message.view); setError(null); }
+        if (message.type === 'snapshot') {
+          if (viewRef.current && message.view.revision < viewRef.current.revision) return;
+          for (const [commandId, command] of pending.current) {
+            if (command.sentRevision < message.view.revision) pending.current.delete(commandId);
+          }
+          setPendingActions([...new Set([...pending.current.values()].map(command => command.action))]);
+          viewRef.current = message.view; setView(message.view); setError(null);
+        }
         else if (message.type === 'ack') {
           pending.current.delete(message.clientCommandId);
-          setPendingActions([...new Set(pending.current.values())]);
+          setPendingActions([...new Set([...pending.current.values()].map(command => command.action))]);
         }
         else {
           if (message.clientCommandId) {
             pending.current.delete(message.clientCommandId);
-            setPendingActions([...new Set(pending.current.values())]);
+            setPendingActions([...new Set([...pending.current.values()].map(command => command.action))]);
           }
           viewRef.current = message.view; setView(message.view); setError(message.code);
         }
@@ -65,8 +73,8 @@ export function useOnlineRoom(roomCode: string, options: UseOnlineRoomOptions = 
     const clientCommandId = uuidRef.current();
     try {
       socketRef.current?.send({ type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId, expectedRevision: current.revision, action });
-      pending.current.set(clientCommandId, action.type);
-      setPendingActions([...new Set(pending.current.values())]);
+      pending.current.set(clientCommandId, { action: action.type, sentRevision: current.revision });
+      setPendingActions([...new Set([...pending.current.values()].map(command => command.action))]);
     } catch { setError('SERVER_UNAVAILABLE'); }
   }, []);
 

@@ -62,3 +62,46 @@ it('preserves the last snapshot across manual retry and accepts a newer snapshot
   act(() => { HookSocket.instances[1].open(); HookSocket.instances[1].message({ type: 'snapshot', protocolVersion: 1, view: { ...view(), revision: 4 } }); });
   expect(result.current.view?.revision).toBe(4);
 });
+
+it('reconciles a command whose acknowledgement was lost when reconnect receives an advanced snapshot', async () => {
+  saveSession({ roomCode: 'ABC234', seatId: 'seat-1', reconnectToken: 'secret' });
+  const api = { requestSocketTicket: vi.fn().mockResolvedValue({ protocolVersion: 1, ticket: 'ticket', expiresInMs: 30_000 }) } as unknown as OnlineApi;
+  const { result } = renderHook(() => useOnlineRoom('ABC234', {
+    api,
+    environment: { WebSocketImpl: HookSocket as unknown as typeof WebSocket, setTimeoutImpl: setTimeout, clearTimeoutImpl: clearTimeout, windowImpl: window, documentImpl: document },
+    randomUUID: () => 'lost-ack',
+  }));
+  await act(async () => {});
+  act(() => { HookSocket.instances[0].open(); HookSocket.instances[0].message({ type: 'snapshot', protocolVersion: 1, view: view() }); });
+  act(() => result.current.command({ type: 'start_game' }));
+  expect(result.current.pendingActions).toEqual(['start_game']);
+
+  act(() => result.current.retry());
+  await act(async () => {});
+  act(() => {
+    HookSocket.instances[1].open();
+    HookSocket.instances[1].message({ type: 'snapshot', protocolVersion: 1, view: { ...view(), revision: 4 } });
+  });
+
+  expect(result.current.pendingActions).toEqual([]);
+  expect(result.current.view?.revision).toBe(4);
+});
+
+it('keeps an in-flight command pending on equal or stale snapshots', async () => {
+  saveSession({ roomCode: 'ABC234', seatId: 'seat-1', reconnectToken: 'secret' });
+  const api = { requestSocketTicket: vi.fn().mockResolvedValue({ protocolVersion: 1, ticket: 'ticket', expiresInMs: 30_000 }) } as unknown as OnlineApi;
+  const { result } = renderHook(() => useOnlineRoom('ABC234', {
+    api,
+    environment: { WebSocketImpl: HookSocket as unknown as typeof WebSocket, setTimeoutImpl: setTimeout, clearTimeoutImpl: clearTimeout, windowImpl: window, documentImpl: document },
+    randomUUID: () => 'in-flight',
+  }));
+  await act(async () => {});
+  act(() => { HookSocket.instances[0].open(); HookSocket.instances[0].message({ type: 'snapshot', protocolVersion: 1, view: view() }); });
+  act(() => result.current.command({ type: 'start_game' }));
+
+  act(() => HookSocket.instances[0].message({ type: 'snapshot', protocolVersion: 1, view: view() }));
+  act(() => HookSocket.instances[0].message({ type: 'snapshot', protocolVersion: 1, view: { ...view(), revision: 2 } }));
+
+  expect(result.current.pendingActions).toEqual(['start_game']);
+  expect(result.current.view?.revision).toBe(3);
+});

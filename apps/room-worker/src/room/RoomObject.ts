@@ -13,13 +13,12 @@ import {
   PROTOCOL_VERSION as MESSAGE_PROTOCOL_VERSION,
   PUBLIC_ERROR_MESSAGE,
 } from '@ridemybus/protocol';
-import { freshDeck } from '@ridemybus/game-core';
 import type { Env } from '../env';
 import { HttpError, json, parseJson, roomErrorResponse } from '../http';
 import { consumeTicket, createRoomState, expireRoom, issueTicket, joinRoom } from './membership';
 import { loadRoom, renewRoomExpiry, saveRoom, TOMBSTONE_TTL_MS } from './persistence';
 import { projectRoom } from './projection';
-import { applyRoomCommand } from './commands';
+import { applyRoomCommandWithWorkerDependencies } from './gameDependencies';
 import type { StoredRoom } from './state';
 import { emitTelemetry, roomHash } from '../telemetry';
 
@@ -129,6 +128,11 @@ export class RoomObject extends DurableObject<Env> {
     const attachment = this.attachment(socket);
     const room = await loadRoom(this.ctx.storage);
     if (!attachment || !room || room.status === 'expired') return socket.close(1011, 'Room unavailable');
+    const activeSeat = room.seats.find(seat => seat.id === attachment.seatId);
+    if (!activeSeat || activeSeat.socketId !== attachment.socketId) {
+      socket.close(4003, 'Seat is no longer active');
+      return;
+    }
     let raw: unknown;
     try { raw = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message)); } catch { raw = null; }
     const parsed = CommandEnvelopeSchema.safeParse(raw);
@@ -137,12 +141,16 @@ export class RoomObject extends DurableObject<Env> {
         code: 'INVALID_MESSAGE', message: PUBLIC_ERROR_MESSAGE.INVALID_MESSAGE, view: projectRoom(room, attachment.seatId, Date.now()) });
       return;
     }
-    const result = applyRoomCommand(room, attachment.seatId, parsed.data, {
-      createPlayerId: () => crypto.randomUUID(), createDeck: () => freshDeck(Math.random),
-    }, Date.now());
+    const action = parsed.data.action;
+    const removedSeatId = action.type === 'remove_player' ? action.seatId : null;
+    const removedSeat = removedSeatId
+      ? room.seats.find(seat => seat.id === removedSeatId)
+      : undefined;
+    const result = applyRoomCommandWithWorkerDependencies(room, attachment.seatId, parsed.data, Date.now());
     await saveRoom(this.ctx.storage, result.room);
     await this.scheduleNextAlarm(result.room);
     if (result.ok) {
+      if (!result.duplicate && removedSeat?.socketId) this.revokeSeatSocket(removedSeat.id, removedSeat.socketId);
       this.send(socket, { type: 'ack', protocolVersion: MESSAGE_PROTOCOL_VERSION, clientCommandId: parsed.data.clientCommandId, revision: result.revision });
       if (!result.duplicate) await this.broadcast(result.room);
       emitTelemetry({ event: 'command_accepted', roomHash: await roomHash(result.room.code), revision: result.revision, latencyMs: performance.now() - started, seatCount: result.room.seats.length, connectionCount: this.ctx.getWebSockets().length });
@@ -172,6 +180,13 @@ export class RoomObject extends DurableObject<Env> {
   }
 
   private send(socket: WebSocket, value: unknown): void { socket.send(JSON.stringify(ServerMessageSchema.parse(value))); }
+  private revokeSeatSocket(seatId: string, socketId: string): void {
+    for (const socket of this.ctx.getWebSockets(`seat:${seatId}`)) {
+      if (this.attachment(socket)?.socketId !== socketId) continue;
+      try { socket.close(4003, 'Removed from room'); } catch { /* stale runtime socket */ }
+    }
+  }
+
   private async broadcast(room: StoredRoom): Promise<void> {
     const now = Date.now();
     for (const socket of this.ctx.getWebSockets()) {

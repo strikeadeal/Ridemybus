@@ -44,6 +44,10 @@ function nextMany(socket: WebSocket, count: number): Promise<ReturnType<typeof S
   });
 }
 
+function closed(socket: WebSocket): Promise<CloseEvent> {
+  return new Promise(resolve => socket.addEventListener('close', event => resolve(event as CloseEvent), { once: true }));
+}
+
 describe('room websocket boundary', () => {
   it('requires and consumes a single-use ticket', async () => {
     const { host } = await setup();
@@ -98,5 +102,43 @@ describe('room websocket boundary', () => {
     const paused = next(hostSocket);
     replacement.close(1000, 'network lost');
     expect(await paused).toMatchObject({ type: 'snapshot', view: { pause: { active: true, mode: 'grace', offlineSeatIds: [guest.seatId] } } });
+  });
+
+  it('ejects a removed seat and ignores its queued commands while retained seats continue', async () => {
+    const { host, guest } = await setup();
+    const hostSocket = await connect(host.roomCode, await ticket(host.roomCode, host.reconnectToken));
+    await next(hostSocket);
+    const hostJoin = next(hostSocket);
+    const guestSocket = await connect(host.roomCode, await ticket(host.roomCode, guest.reconnectToken));
+    await next(guestSocket);
+    await hostJoin;
+
+    const guestClosed = closed(guestSocket);
+    const removed = nextMany(hostSocket, 2);
+    hostSocket.send(JSON.stringify({
+      type: 'command', protocolVersion: 1, clientCommandId: 'remove-guest', expectedRevision: 0,
+      action: { type: 'remove_player', seatId: guest.seatId },
+    }));
+    guestSocket.send(JSON.stringify({
+      type: 'command', protocolVersion: 1, clientCommandId: 'removed-rename', expectedRevision: 1,
+      action: { type: 'rename_self', name: 'Intruder' },
+    }));
+
+    const [removeAck, removeSnapshot] = await removed;
+    expect(removeAck).toMatchObject({ type: 'ack', clientCommandId: 'remove-guest', revision: 1 });
+    expect(removeSnapshot).toMatchObject({ type: 'snapshot', view: { revision: 1, seats: [{ id: host.seatId, name: 'Alice' }] } });
+    expect(await guestClosed).toMatchObject({ code: 4003 });
+
+    const renamed = nextMany(hostSocket, 2);
+    hostSocket.send(JSON.stringify({
+      type: 'command', protocolVersion: 1, clientCommandId: 'host-rename', expectedRevision: 1,
+      action: { type: 'rename_self', name: 'Alice Updated' },
+    }));
+    const [renameAck, renameSnapshot] = await renamed;
+    expect(renameAck).toMatchObject({ type: 'ack', clientCommandId: 'host-rename', revision: 2 });
+    expect(renameSnapshot).toMatchObject({
+      type: 'snapshot',
+      view: { revision: 2, seats: [{ id: host.seatId, name: 'Alice Updated' }] },
+    });
   });
 });
