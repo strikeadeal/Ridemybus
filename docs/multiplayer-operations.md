@@ -6,7 +6,7 @@ client can require a newer protocol immediately after publication.
 
 ## Local development
 
-Install Node.js 20 or newer, then run `npm ci`. Start these commands in separate
+Install Node.js 22 or newer, then run `npm ci`. Start these commands in separate
 terminals from the repository root:
 
 ```bash

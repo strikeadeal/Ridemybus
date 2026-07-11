@@ -9,5 +9,5 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "dev:web": "npm run dev -w @ridemybus/web"
   },
-  "engines": { "node": ">=20" }
+  "engines": { "node": ">=22" }
 }
