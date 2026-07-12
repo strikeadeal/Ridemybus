@@ -182,28 +182,7 @@
   line-height: 1.1;
 }
 
-/* Choice layouts */
-.choiceRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  width: 100%;
-}
-
-.choiceSingle {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-3);
-  width: 100%;
-}
-
-/* 2x2 grid for suit choices */
-.suitGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  width: 100%;
-}
+/* Choice layouts live in components/GuessControls (shared with BusScreen). */
 
 /* Footer utility bar */
 .utilBar {

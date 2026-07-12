@@ -1,5 +1,6 @@
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import {
+  PROTOCOL_VERSION,
   CreateRoomResponseSchema,
   JoinRoomResponseSchema,
   RoomErrorResponseSchema,
@@ -18,7 +19,7 @@ async function createRoom(displayName = 'Alice') {
   const response = await SELF.fetch('https://rooms.test/rooms', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN },
-    body: JSON.stringify({ protocolVersion: 1, displayName }),
+    body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName }),
   });
   return { response, body: CreateRoomResponseSchema.parse(await response.json()) };
 }
@@ -33,7 +34,7 @@ describe('room HTTP boundary', () => {
     const joined = await SELF.fetch(`https://rooms.test/rooms/${created.body.roomCode.toLowerCase()}/join`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN },
-      body: JSON.stringify({ protocolVersion: 1, displayName: 'Bob' }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Bob' }),
     });
     expect(joined.status).toBe(201);
     const guest = JoinRoomResponseSchema.parse(await joined.json());
@@ -54,8 +55,8 @@ describe('room HTTP boundary', () => {
 
   it.each([
     ['malformed JSON', '{', 400, 'INVALID_MESSAGE'],
-    ['an invalid schema', JSON.stringify({ protocolVersion: 1, displayName: 'Alice', extra: true }), 400, 'INVALID_MESSAGE'],
-    ['a mismatched protocol', JSON.stringify({ protocolVersion: 2, displayName: 'Alice' }), 426, 'CLIENT_UPDATE_REQUIRED'],
+    ['an invalid schema', JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Alice', extra: true }), 400, 'INVALID_MESSAGE'],
+    ['a mismatched protocol', JSON.stringify({ protocolVersion: PROTOCOL_VERSION + 1, displayName: 'Alice' }), 426, 'CLIENT_UPDATE_REQUIRED'],
   ])('rejects %s', async (_case, body, status, code) => {
     const response = await SELF.fetch('https://rooms.test/rooms', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN }, body,
@@ -73,20 +74,20 @@ describe('room HTTP boundary', () => {
 
     const forbidden = await SELF.fetch('https://rooms.test/rooms', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://attacker.test' },
-      body: JSON.stringify({ protocolVersion: 1, displayName: 'Mallory' }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Mallory' }),
     });
     expect(forbidden.status).toBe(403);
     expect(forbidden.headers.get('access-control-allow-origin')).toBeNull();
 
     const missing = await SELF.fetch('https://rooms.test/rooms/ABC234/join', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN },
-      body: JSON.stringify({ protocolVersion: 1, displayName: 'Bob' }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Bob' }),
     });
     expect(missing.status).toBe(404);
 
     const duplicate = await SELF.fetch(`https://rooms.test/rooms/${created.body.roomCode}/join`, {
       method: 'POST', headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN },
-      body: JSON.stringify({ protocolVersion: 1, displayName: ' alice ' }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: ' alice ' }),
     });
     expect(duplicate.status).toBe(409);
   });
@@ -122,7 +123,7 @@ describe('room HTTP boundary', () => {
 
     const response = await SELF.fetch(`https://rooms.test/rooms/${created.body.roomCode}/join`, {
       method: 'POST', headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN },
-      body: JSON.stringify({ protocolVersion: 1, displayName: 'Renew Guest' }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Renew Guest' }),
     });
     expect(response.status).toBe(201);
     const renewedExpiry = await runInDurableObject(stub, async (_instance, state) =>
@@ -134,7 +135,7 @@ describe('room HTTP boundary', () => {
     const code = 'HJK234';
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code)) as DurableObjectStub<RoomObject>;
     const initialize = () => stub.fetch('https://room.internal/initialize', {
-      method: 'POST', body: JSON.stringify({ protocolVersion: 1, displayName: 'Alice', roomCode: code }),
+      method: 'POST', body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Alice', roomCode: code }),
     });
     expect((await initialize()).status).toBe(201);
     const collision = await initialize();
@@ -145,7 +146,7 @@ describe('room HTTP boundary', () => {
   it('retries allocation only for CODE_IN_USE', async () => {
     const created = await createRoom('Allocation Source');
     const error = (code: 'CODE_IN_USE' | 'ACTION_STALE') => new Response(JSON.stringify({
-      protocolVersion: 1, code, message: PUBLIC_ERROR_MESSAGE[code],
+      protocolVersion: PROTOCOL_VERSION, code, message: PUBLIC_ERROR_MESSAGE[code],
     }), { status: 409 });
     const success = () => new Response(JSON.stringify(created.body), { status: 201 });
 
@@ -159,7 +160,7 @@ describe('room HTTP boundary', () => {
     } as unknown as Env;
     const retried = await worker.fetch(new Request('https://rooms.test/rooms', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN },
-      body: JSON.stringify({ protocolVersion: 1, displayName: 'Retry Host' }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Retry Host' }),
     }), collisionEnv);
     expect(retried.status).toBe(201);
     expect(collisionCalls).toBe(2);
@@ -174,7 +175,7 @@ describe('room HTTP boundary', () => {
     } as unknown as Env;
     const notRetried = await worker.fetch(new Request('https://rooms.test/rooms', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: ALLOWED_ORIGIN },
-      body: JSON.stringify({ protocolVersion: 1, displayName: 'Stale Host' }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Stale Host' }),
     }), staleEnv);
     expect(notRetried.status).toBe(409);
     expect(staleCalls).toBe(1);

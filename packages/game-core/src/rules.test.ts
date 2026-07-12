@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   resolveGuess,
   cardColour,
-  busCardDrinks,
   rowDrinks,
   matchingHolders,
   determineBusRider,
@@ -129,18 +128,6 @@ describe('rowDrinks', () => {
 });
 
 // ---------------------------------------------------------------------------
-describe('busCardDrinks', () => {
-  it('2  → 0 drinks', () => expect(busCardDrinks(card(2, 'spades'))).toBe(0));
-  it('3  → 0 drinks', () => expect(busCardDrinks(card(3, 'hearts'))).toBe(0));
-  it('5  → 0 drinks', () => expect(busCardDrinks(card(5, 'clubs'))).toBe(0));
-  it('10 → 0 drinks', () => expect(busCardDrinks(card(10, 'diamonds'))).toBe(0));
-  it('J(11) → 1 drink',  () => expect(busCardDrinks(card(11, 'spades'))).toBe(1));
-  it('Q(12) → 2 drinks', () => expect(busCardDrinks(card(12, 'hearts'))).toBe(2));
-  it('K(13) → 3 drinks', () => expect(busCardDrinks(card(13, 'clubs'))).toBe(3));
-  it('A(14) → 4 drinks', () => expect(busCardDrinks(card(14, 'diamonds'))).toBe(4));
-});
-
-// ---------------------------------------------------------------------------
 describe('matchingHolders', () => {
   const alice: Player = { id: 'alice', name: 'Alice' };
   const bob: Player   = { id: 'bob',   name: 'Bob'   };
@@ -227,11 +214,20 @@ describe('determineBusRider', () => {
     expect(determineBusRider(players, hands)).toBe('bob');
   });
 
-  it('on count tie, if first cards equal, compare next card', () => {
+  it('on count tie, higher rank sum rides', () => {
     const players = [alice, bob];
     const hands: Hands = {
-      alice: [card(14, 'spades'), card(5, 'clubs')],
-      bob:   [card(14, 'hearts'), card(9, 'diamonds')], // 9 > 5, bob rides
+      alice: [card(14, 'spades'), card(5, 'clubs')],   // sum 19
+      bob:   [card(14, 'hearts'), card(9, 'diamonds')], // sum 23 — bob rides
+    };
+    expect(determineBusRider(players, hands)).toBe('bob');
+  });
+
+  it('rank sum beats a single high card', () => {
+    const players = [alice, bob];
+    const hands: Hands = {
+      alice: [card(14, 'spades'), card(2, 'clubs')],    // sum 16 (highest single card)
+      bob:   [card(13, 'hearts'), card(12, 'diamonds')], // sum 25 — bob rides
     };
     expect(determineBusRider(players, hands)).toBe('bob');
   });

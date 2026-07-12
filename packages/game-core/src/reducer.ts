@@ -1,5 +1,5 @@
 import {
-  BUS_CARD_COUNT,
+  BUS_STAGE_COUNT,
   GameAction,
   GameState,
   Hands,
@@ -26,8 +26,12 @@ export const initialState: GameState = {
   pyramid: [],
   flipIndex: 0,
   busRiderId: null,
-  busCards: [],
-  busIndex: 0,
+  busDeck: [],
+  busCursor: 0,
+  busRevealed: [],
+  busStage: 0,
+  busResult: null,
+  busDrinks: 0,
 };
 
 /** Fields that reset at the start of each player's turn. */
@@ -36,6 +40,22 @@ function clearTurnFields(): Partial<GameState> {
     revealed: [],
     stage: 0,
     stageResult: null,
+  };
+}
+
+/** Fields that reset when the bus phase starts or the round restarts. */
+function clearBusFields(): Pick<
+  GameState,
+  'busRiderId' | 'busDeck' | 'busCursor' | 'busRevealed' | 'busStage' | 'busResult' | 'busDrinks'
+> {
+  return {
+    busRiderId: null,
+    busDeck: [],
+    busCursor: 0,
+    busRevealed: [],
+    busStage: 0,
+    busResult: null,
+    busDrinks: 0,
   };
 }
 
@@ -88,9 +108,7 @@ export function gameReducerWithDependencies(
         hands: {},
         pyramid: [],
         flipIndex: 0,
-        busRiderId: null,
-        busCards: [],
-        busIndex: 0,
+        ...clearBusFields(),
         ...clearTurnFields(),
       };
     }
@@ -242,47 +260,62 @@ export function gameReducerWithDependencies(
         return { ...state, flipIndex: nextFlipIndex, phase: 'gameOver' };
       }
 
-      if (state.deck.length - state.dealCursor < BUS_CARD_COUNT) return state;
-
-      const busSourceCards = state.deck.slice(
-        state.dealCursor,
-        state.dealCursor + BUS_CARD_COUNT,
-      );
-      const newDealCursor = state.dealCursor + BUS_CARD_COUNT;
-
-      const busCards = busSourceCards.map((card) => ({ card, flipped: false }));
-
+      // The bus deals from its own freshly-shuffled 52-card deck
       return {
         ...state,
         flipIndex: nextFlipIndex,
-        busRiderId,
-        busCards,
-        dealCursor: newDealCursor,
-        busIndex: 0,
         phase: 'bus',
+        ...clearBusFields(),
+        busRiderId,
+        busDeck: dependencies.createDeck(),
       };
     }
 
-    case 'FLIP_BUS': {
+    case 'BUS_GUESS': {
       if (state.phase !== 'bus') return state;
+      if (state.busResult !== null) return state; // wait for BUS_ADVANCE
 
-      const newBusCards = state.busCards.map((bc, i) =>
-        i === state.busIndex ? { ...bc, flipped: true } : bc,
-      );
+      const card = state.busDeck[state.busCursor];
+      if (!card) return state;
 
-      return { ...state, busCards: newBusCards };
+      const busRevealed = [...state.busRevealed, card];
+      const correct = resolveGuess(state.busStage, busRevealed, action.guess);
+
+      return {
+        ...state,
+        busRevealed,
+        busCursor: state.busCursor + 1,
+        busResult: { correct, drinks: correct ? 0 : 1 },
+      };
     }
 
-    case 'NEXT_BUS': {
+    case 'BUS_ADVANCE': {
       if (state.phase !== 'bus') return state;
+      if (state.busResult === null) return state;
 
-      const nextBusIndex = state.busIndex + 1;
-
-      if (nextBusIndex >= BUS_CARD_COUNT) {
-        return { ...state, busIndex: nextBusIndex, phase: 'gameOver' };
+      if (state.busResult.correct) {
+        const nextStage = state.busStage + 1;
+        if (nextStage >= BUS_STAGE_COUNT) {
+          // Four in a row — the rider escapes the bus
+          return { ...state, busResult: null, phase: 'gameOver' };
+        }
+        return { ...state, busStage: nextStage, busResult: null };
       }
 
-      return { ...state, busIndex: nextBusIndex };
+      // Wrong answer: drink one, restart from question 1 with new cards.
+      // Reshuffle a fresh 52 when the deck can't cover a full attempt, so an
+      // attempt never spans a reshuffle (no duplicate cards within an attempt).
+      const needsReshuffle =
+        state.busDeck.length - state.busCursor < BUS_STAGE_COUNT;
+      return {
+        ...state,
+        busDrinks: state.busDrinks + 1,
+        busRevealed: [],
+        busStage: 0,
+        busResult: null,
+        busDeck: needsReshuffle ? dependencies.createDeck() : state.busDeck,
+        busCursor: needsReshuffle ? 0 : state.busCursor,
+      };
     }
 
     case 'PLAY_AGAIN': {
@@ -300,9 +333,7 @@ export function gameReducerWithDependencies(
         hands: {},
         pyramid: [],
         flipIndex: 0,
-        busRiderId: null,
-        busCards: [],
-        busIndex: 0,
+        ...clearBusFields(),
         ...clearTurnFields(),
       };
     }

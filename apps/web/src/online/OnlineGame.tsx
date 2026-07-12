@@ -35,8 +35,8 @@ export function OnlineGame({ view, command, onLeave, pendingActions = [], connec
       command({ type: 'lay_down', pyramidCardId, cardId, targetId });
     } : undefined,
     nextPyramid: permitted('next_pyramid') ? () => command({ type: 'next_pyramid' }) : undefined,
-    flipBus: permitted('flip_bus') ? busIndex => command({ type: 'flip_bus', busIndex }) : undefined,
-    nextBus: permitted('next_bus') ? busIndex => command({ type: 'next_bus', busIndex }) : undefined,
+    busGuess: permitted('bus_guess') ? guess => command({ type: 'bus_guess', guess }) : undefined,
+    busAdvance: permitted('bus_advance') ? () => command({ type: 'bus_advance' }) : undefined,
     playAgain: permitted('play_again') ? () => command({ type: 'play_again' }) : undefined,
     returnLobby: permitted('return_lobby') ? () => command({ type: 'return_lobby' }) : undefined,
     endRound: permitted('end_round') ? () => command({ type: 'end_round' }) : undefined,

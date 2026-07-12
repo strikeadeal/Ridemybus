@@ -1,0 +1,16 @@
+/* GuessControls — layouts for the four call stages' answer buttons. */
+
+.choiceRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+/* 2x2 grid for suit choices */
+.suitGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  width: 100%;
+}

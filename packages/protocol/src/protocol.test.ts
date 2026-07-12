@@ -80,8 +80,18 @@ describe('room protocol', () => {
       protocolVersion: PROTOCOL_VERSION,
       clientCommandId: 'cmd-1',
       expectedRevision: 4,
-      action: { type: 'flip_bus', busIndex: 0, deck: ['AS'] },
+      action: { type: 'bus_guess', guess: 'red', deck: ['AS'] },
     })).toThrow();
+  });
+
+  it('parses a bus guess command', () => {
+    expect(CommandEnvelopeSchema.parse({
+      type: 'command',
+      protocolVersion: PROTOCOL_VERSION,
+      clientCommandId: 'cmd-2',
+      expectedRevision: 4,
+      action: { type: 'bus_guess', guess: 'hearts' },
+    }).action).toEqual({ type: 'bus_guess', guess: 'hearts' });
   });
 
   it('keeps hidden pyramid identifiers out of progression commands', () => {
@@ -193,12 +203,27 @@ describe('room protocol', () => {
     expect(PyramidGameViewSchema.parse(pyramidView()).phase).toBe('pyramid');
   });
 
-  it('rejects a bus view without exactly ten cards', () => {
+  it('accepts a bus view mid-attempt', () => {
+    expect(BusGameViewSchema.parse({
+      phase: 'bus',
+      rider: { id: 'seat-1', name: 'Alice' },
+      stage: 1,
+      stageId: 'highLow',
+      revealed: [aceOfSpades],
+      stageResult: null,
+      drinks: 2,
+    }).stageId).toBe('highLow');
+  });
+
+  it('rejects a bus view with more than four revealed cards', () => {
     expect(() => BusGameViewSchema.parse({
       phase: 'bus',
       rider: { id: 'seat-1', name: 'Alice' },
-      busCards: Array.from({ length: 9 }, () => ({ card: null, flipped: false })),
-      busIndex: 0,
+      stage: 3,
+      stageId: 'suit',
+      revealed: Array.from({ length: 5 }, () => aceOfSpades),
+      stageResult: null,
+      drinks: 0,
     })).toThrow();
   });
 });

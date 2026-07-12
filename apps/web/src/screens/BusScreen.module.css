@@ -1,6 +1,6 @@
 /* =========================================================================
    BusScreen.module.css — Phase Three: Riding the Bus
-   Felt surface. 10-card row, flip rhythm.
+   Felt surface. Four calls in a row, same table rhythm as Phase One.
    ========================================================================= */
 
 .root {
@@ -28,14 +28,16 @@
   padding-bottom: calc(var(--safe-bottom) + var(--space-5));
   padding-left: var(--space-4);
   padding-right: var(--space-4);
-  gap: var(--space-4);
   overscroll-behavior: contain;
 }
 
-/* Phase eyebrow */
-.eyebrow {
+/* Top bar: eyebrow, rider, stage track, drink tally */
+.topBar {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
 }
 
 .eyebrowText {
@@ -48,67 +50,78 @@
   margin: 0;
 }
 
-/* Rider headline */
-.riderSection {
-  text-align: center;
-}
-
 .riderName {
   font-family: var(--font-display);
-  font-size: var(--t-display);
+  /* Between --t-lead and --t-display: present, but the question stays loudest */
+  font-size: clamp(1.4rem, 6.5vw, 1.9rem);
   color: var(--ivory);
+  text-align: center;
   margin: 0;
   line-height: 1.1;
 }
 
-/* Bus cards — 10 cards in a wrapping 2-row grid on narrow screens.
-   5 across on wider viewports. On very narrow (< 360px) two rows of 5. */
-.busCardsArea {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-}
-
-.busCardSlot {
-  flex: 0 0 auto;
-}
-
-/* Each bus card: 5 must fit in ~340px with gaps (same logic as pyramid) */
-.busCard {
-  width: clamp(48px, 13vw, 64px);
-}
-
-/* Progress indicator */
-.progress {
+.drinkTally {
   font-family: var(--font-body);
   font-size: var(--t-label);
-  font-weight: var(--w-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ivory-faint);
-  text-align: center;
   margin: 0;
 }
 
-/* Action zone */
-.actionArea {
+/* Card table area */
+.tableArea {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4) 0;
+}
+
+.cardTableFallback {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: center;
+}
+
+/* Question / result */
+.questionSection {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-3);
+  padding-bottom: var(--space-4);
 }
 
-.safeMsg {
+.questionLabel {
+  font-family: var(--font-display);
+  font-size: var(--t-display);
+  color: var(--ivory);
+  text-align: center;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.resultBanner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.resultCorrect {
   font-family: var(--font-body);
-  font-size: var(--t-body);
-  color: var(--ivory-soft);
+  font-size: var(--t-lead);
+  font-weight: var(--w-semibold);
+  color: var(--brass);
   text-align: center;
   margin: 0;
 }
 
-.drinkMsg {
+.resultWrong {
   font-family: var(--font-body);
   font-size: var(--t-lead);
   font-weight: var(--w-semibold);
@@ -117,11 +130,17 @@
   margin: 0;
 }
 
-/* Primary action button */
-.primaryBtn {
+.resultCardName {
+  font-family: var(--font-body);
+  font-size: var(--t-body);
+  color: var(--ivory-soft);
+  text-align: center;
+  margin: 0;
+}
+
+.advanceBtn {
   min-height: var(--tap-min);
   width: 100%;
-  max-width: 320px;
   padding: 0 var(--space-5);
   font-family: var(--font-body);
   font-size: var(--t-lead);
@@ -137,12 +156,12 @@
   transition: background var(--dur-ui), box-shadow var(--dur-ui), transform var(--dur-ui);
 }
 
-.primaryBtn:active {
+.advanceBtn:active {
   transform: translateY(1px);
   box-shadow: 0 1px 0 var(--brass-dim);
 }
 
-.primaryBtn:focus-visible {
+.advanceBtn:focus-visible {
   outline: 2px solid var(--brass);
   outline-offset: 3px;
   box-shadow: 0 0 0 4px var(--brass-glow), 0 2px 0 var(--brass-dim);
@@ -154,6 +173,7 @@
   justify-content: space-between;
   align-items: center;
   margin-top: auto;
+  padding-top: var(--space-4);
 }
 
 .utilBtn {

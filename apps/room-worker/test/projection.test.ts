@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, GameState } from '@ridemybus/game-core';
+import { PROTOCOL_VERSION } from '@ridemybus/protocol';
 import { allowedActionsFor } from '../src/room/policy';
 import { projectRoom } from '../src/room/projection';
 import type { StoredRoom } from '../src/room/state';
@@ -38,8 +39,12 @@ function game(overrides: Partial<GameState> = {}): GameState {
     pyramid: [],
     flipIndex: 0,
     busRiderId: null,
-    busCards: [],
-    busIndex: 0,
+    busDeck: [],
+    busCursor: 0,
+    busRevealed: [],
+    busStage: 0,
+    busResult: null,
+    busDrinks: 0,
     ...overrides,
   };
 }
@@ -47,7 +52,7 @@ function game(overrides: Partial<GameState> = {}): GameState {
 function room(overrides: Partial<StoredRoom> = {}): StoredRoom {
   return {
     schemaVersion: 1,
-    protocolVersion: 1,
+    protocolVersion: PROTOCOL_VERSION,
     code: 'ABC234',
     status: 'active',
     revision: 7,
@@ -132,25 +137,48 @@ describe('projectRoom', () => {
     expect(view.game.pyramid[0][0]).toEqual({ card: null, row: 0, flipped: false, laidBy: [] });
   });
 
-  it('reveals only flipped bus cards and exposes only public seat fields', () => {
+  it('shows spectators the same bus attempt the rider sees, without the deck', () => {
     const busRoom = room({
       game: game({
         phase: 'bus',
         busRiderId: bobId,
-        busCards: cards.map((card, index) => ({ card, flipped: index === 0 })),
-        busIndex: 1,
+        busDeck: cards,
+        busCursor: 2,
+        busRevealed: cards.slice(0, 2),
+        busStage: 1,
+        busResult: { correct: false, drinks: 1 },
+        busDrinks: 2,
       }),
     });
 
-    const view = projectRoom(busRoom, aliceId, now);
-    expect(view.game?.phase).toBe('bus');
-    if (view.game?.phase !== 'bus') throw new Error('expected bus');
-    expect(view.game.busCards[0]).toEqual({ card: cards[0], flipped: true });
-    expect(view.game.busCards[1]).toEqual({ card: null, flipped: false });
-    expect(view.seats).toEqual([
+    const spectatorView = projectRoom(busRoom, aliceId, now);
+    expect(spectatorView.game?.phase).toBe('bus');
+    if (spectatorView.game?.phase !== 'bus') throw new Error('expected bus');
+    expect(spectatorView.game.rider).toEqual({ id: bobId, name: 'Bob' });
+    expect(spectatorView.game.revealed).toEqual(cards.slice(0, 2));
+    expect(spectatorView.game.stage).toBe(1);
+    expect(spectatorView.game.stageId).toBe('highLow');
+    expect(spectatorView.game.stageResult).toEqual({ correct: false, drinks: 1 });
+    expect(spectatorView.game.drinks).toBe(2);
+    expect(projectRoom(busRoom, bobId, now).game).toEqual(spectatorView.game);
+
+    // Undealt bus cards never leave the worker
+    const serialized = JSON.stringify(spectatorView);
+    for (const card of cards.slice(2)) expect(serialized).not.toContain(`"${card.id}"`);
+    expect(spectatorView.seats).toEqual([
       { id: aliceId, name: 'Alice', connected: true },
       { id: bobId, name: 'Bob', connected: true },
     ]);
+  });
+
+  it('reports the bus drink tally on the game-over view', () => {
+    const overRoom = room({
+      game: game({ phase: 'gameOver', busRiderId: bobId, busDrinks: 3 }),
+    });
+    const view = projectRoom(overRoom, aliceId, now);
+    if (view.game?.phase !== 'gameOver') throw new Error('expected gameOver');
+    expect(view.game.busDrinks).toBe(3);
+    expect(view.game.nobodyRode).toBe(false);
   });
 
   it('projects grace and blocked pauses from offline seat timing', () => {

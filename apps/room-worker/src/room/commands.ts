@@ -67,6 +67,13 @@ function layDownStillCurrent(room: StoredRoom, seatId: string, action: Extract<C
     && (room.game?.hands[seatId] ?? []).some(card => card.id === action.cardId && card.rank === current.card.rank);
 }
 
+const STAGE_GUESSES = [
+  ['red', 'black'],
+  ['higher', 'lower'],
+  ['inside', 'outside'],
+  ['spades', 'hearts', 'diamonds', 'clubs'],
+];
+
 function validateAction(room: StoredRoom, seatId: string, action: CommandAction): RoomErrorCode | null {
   switch (action.type) {
     case 'rename_self':
@@ -78,25 +85,18 @@ function validateAction(room: StoredRoom, seatId: string, action: CommandAction)
     case 'lay_down':
       if (action.targetId === seatId || !room.seats.some(seat => seat.id === action.targetId)) return 'ACTION_INVALID';
       return layDownStillCurrent(room, seatId, action) ? null : 'ACTION_INVALID';
-    case 'guess': {
-      const guesses = [
-        ['red', 'black'],
-        ['higher', 'lower'],
-        ['inside', 'outside'],
-        ['spades', 'hearts', 'diamonds', 'clubs'],
-      ];
-      return guesses[room.game?.stage ?? -1]?.includes(action.guess) ? null : 'ACTION_INVALID';
-    }
+    case 'guess':
+      return STAGE_GUESSES[room.game?.stage ?? -1]?.includes(action.guess) ? null : 'ACTION_INVALID';
+    case 'bus_guess':
+      return STAGE_GUESSES[room.game?.phase === 'bus' ? room.game.busStage : -1]?.includes(action.guess)
+        ? null : 'ACTION_INVALID';
     case 'flip_pyramid':
     case 'next_pyramid':
       return currentPyramidCard(room) ? null : 'ACTION_INVALID';
-    case 'flip_bus':
-    case 'next_bus':
-      return room.game?.phase === 'bus' && room.game.busIndex === action.busIndex
-        && room.game.busCards[action.busIndex] ? null : 'ACTION_INVALID';
     case 'start_game':
     case 'begin_turn':
     case 'advance_stage':
+    case 'bus_advance':
     case 'play_again':
     case 'return_lobby':
     case 'end_round':
@@ -137,10 +137,10 @@ function execute(room: StoredRoom, seatId: string, action: CommandAction, depend
       return reduceRoomGame(room, { type: 'FLIP_PYRAMID' }, dependencies);
     case 'next_pyramid':
       return reduceRoomGame(room, { type: 'NEXT_PYRAMID' }, dependencies);
-    case 'flip_bus':
-      return reduceRoomGame(room, { type: 'FLIP_BUS' }, dependencies);
-    case 'next_bus':
-      return reduceRoomGame(room, { type: 'NEXT_BUS' }, dependencies);
+    case 'bus_guess':
+      return reduceRoomGame(room, { type: 'BUS_GUESS', guess: action.guess }, dependencies);
+    case 'bus_advance':
+      return reduceRoomGame(room, { type: 'BUS_ADVANCE' }, dependencies);
     case 'guess':
       return { ...room, game: reduceGame(room.game!, { type: 'GUESS', guess: action.guess }, dependencies) };
     case 'lay_down':

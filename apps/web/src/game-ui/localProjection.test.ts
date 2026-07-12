@@ -21,8 +21,12 @@ const base: GameState = {
   pyramid: [],
   flipIndex: 0,
   busRiderId: null,
-  busCards: [],
-  busIndex: 0,
+  busDeck: [],
+  busCursor: 0,
+  busRevealed: [],
+  busStage: 0,
+  busResult: null,
+  busDrinks: 0,
 };
 
 describe('projectLocalGame', () => {
@@ -52,12 +56,23 @@ describe('projectLocalGame', () => {
       ...base,
       phase: 'bus',
       busRiderId: 'alice',
-      busCards: deck.slice(20, 30).map((card, index) => ({ card, flipped: index < 2 })),
-      busIndex: 2,
+      busDeck: deck,
+      busCursor: 2,
+      busRevealed: deck.slice(20, 22),
+      busStage: 1,
+      busResult: { correct: true, drinks: 0 },
+      busDrinks: 1,
     };
 
     expect(projectLocalGame(pyramidState).phase).toBe('pyramid');
-    expect(JSON.stringify(projectLocalGame(busState))).not.toContain('"deck"');
+    const busView = projectLocalGame(busState);
+    if (busView.phase !== 'bus') throw new Error('expected bus');
+    expect(busView.revealed).toEqual(deck.slice(20, 22));
+    expect(busView.stageId).toBe('highLow');
+    expect(busView.drinks).toBe(1);
+    const serialized = JSON.stringify(busView);
+    expect(serialized).not.toContain('"deck"');
+    expect(serialized).not.toContain('busDeck');
   });
 
   it('keeps an unflipped pyramid card identifier out of the safe view', () => {

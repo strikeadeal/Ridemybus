@@ -42,10 +42,11 @@ export function projectLocalGame(state: GameState): GameView {
       return GameViewSchema.parse({
         phase: 'bus',
         rider,
-        busCards: state.busCards.map(item => item.flipped
-          ? { card: item.card, flipped: true }
-          : { card: null, flipped: false }),
-        busIndex: state.busIndex,
+        stage: state.busStage,
+        stageId: STAGE_ORDER[state.busStage],
+        revealed: state.busRevealed,
+        stageResult: state.busResult,
+        drinks: state.busDrinks,
       });
     }
     case 'gameOver': {
@@ -54,6 +55,7 @@ export function projectLocalGame(state: GameState): GameView {
         phase: 'gameOver',
         rider,
         nobodyRode: rider === null,
+        busDrinks: rider === null ? null : state.busDrinks,
       });
     }
   }

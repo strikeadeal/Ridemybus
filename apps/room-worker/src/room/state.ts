@@ -27,7 +27,7 @@ export interface ProcessedCommand {
 
 export interface StoredRoom {
   schemaVersion: 1;
-  protocolVersion: 1;
+  protocolVersion: typeof import('@ridemybus/protocol').PROTOCOL_VERSION;
   code: string;
   status: 'lobby' | 'active' | 'complete' | 'expired';
   revision: number;

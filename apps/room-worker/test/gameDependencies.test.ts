@@ -1,5 +1,5 @@
 import { initialState, type GameDependencies } from '@ridemybus/game-core';
-import type { CommandEnvelope } from '@ridemybus/protocol';
+import { PROTOCOL_VERSION, type CommandEnvelope } from '@ridemybus/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { applyRoomCommandWithWorkerDependencies } from '../src/room/gameDependencies';
 import type { StoredRoom } from '../src/room/state';
@@ -7,7 +7,7 @@ import type { StoredRoom } from '../src/room/state';
 function room(): StoredRoom {
   return {
     schemaVersion: 1,
-    protocolVersion: 1,
+    protocolVersion: PROTOCOL_VERSION,
     code: 'ABC234',
     status: 'lobby',
     revision: 0,
@@ -26,7 +26,7 @@ function room(): StoredRoom {
 }
 
 const start: CommandEnvelope = {
-  type: 'command', protocolVersion: 1, clientCommandId: 'start', expectedRevision: 0, action: { type: 'start_game' },
+  type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'start', expectedRevision: 0, action: { type: 'start_game' },
 };
 
 describe('production game dependencies', () => {

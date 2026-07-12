@@ -97,18 +97,18 @@ export function RulesSheet({ onClose }: RulesSheetProps) {
           <div className={styles.section}>
             <h3 className={styles.sectionTitle}>Phase Three — Riding the Bus</h3>
             <p className={styles.body}>
-              The player with the most cards remaining rides the bus. Ties are broken by highest card, then next-highest, then seat order.
+              The player with the most cards remaining rides the bus. Ties are broken by the highest total rank, then seat order.
             </p>
             <p className={styles.body}>
-              The rider flips 10 cards one at a time. Face cards and aces cost drinks:
+              The rider answers the four calls in a row from a freshly shuffled deck:
             </p>
             <div className={styles.tieNote}>
               <p className={styles.tieText}>
-                Jack = 1 drink · Queen = 2 · King = 3 · Ace = 4
+                Red or Black · Higher or Lower · Inside or Outside · Pick the Suit
               </p>
             </div>
             <p className={styles.body} style={{ marginTop: 'var(--space-3)' }}>
-              Number cards (2–10) do nothing. The game ends after the 10th card.
+              A wrong answer costs one drink and sends the rider back to question 1 with new cards. Clear all four in a row to get off the bus. When the deck runs low it reshuffles.
             </p>
           </div>
 

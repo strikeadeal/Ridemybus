@@ -61,12 +61,11 @@ export function allowedActionsFor(room: StoredRoom, seatId: string): AllowedActi
       if (isHost && card) actions.push(card.flipped ? 'next_pyramid' : 'flip_pyramid');
       return [...actions, ...hostEndRound];
     }
-    case 'bus': {
-      const card = room.game.busCards[room.game.busIndex];
-      const actions: AllowedAction[] = [];
-      if (isHost && card) actions.push(card.flipped ? 'next_bus' : 'flip_bus');
-      return [...actions, ...hostEndRound];
-    }
+    case 'bus':
+      // The rider answers their own questions; everyone else spectates
+      return seatId === room.game.busRiderId
+        ? [room.game.busResult === null ? 'bus_guess' : 'bus_advance', ...hostEndRound]
+        : hostEndRound;
     default: {
       const exhaustive: never = room.game.phase;
       return exhaustive;

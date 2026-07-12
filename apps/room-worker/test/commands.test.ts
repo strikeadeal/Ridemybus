@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, GameDependencies, GameState } from '@ridemybus/game-core';
-import type { CommandEnvelope } from '@ridemybus/protocol';
+import { PROTOCOL_VERSION, type CommandEnvelope } from '@ridemybus/protocol';
 import { applyRoomCommand } from '../src/room/commands';
 import type { StoredRoom } from '../src/room/state';
 
@@ -23,7 +23,8 @@ function game(overrides: Partial<GameState> = {}): GameState {
   return {
     phase: 'playing', players: [{ id: aliceId, name: 'Alice' }, { id: bobId, name: 'Bob' }],
     activePlayer: 0, deck: cards, dealCursor: 0, revealed: [], stage: 0, stageResult: null,
-    hands: {}, pyramid: [], flipIndex: 0, busRiderId: null, busCards: [], busIndex: 0,
+    hands: {}, pyramid: [], flipIndex: 0, busRiderId: null, busDeck: [], busCursor: 0,
+    busRevealed: [], busStage: 0, busResult: null, busDrinks: 0,
     ...overrides,
   };
 }
@@ -32,7 +33,7 @@ function room(overrides: Partial<StoredRoom> = {}): StoredRoom {
   const seat = (id: string, name: string, joinedAt: number) => ({ id, name, joinedAt,
     reconnectTokenHash: `${id}-hash`, socketId: `${id}-socket`, offlineSince: null, pauseVisibleAt: null });
   return {
-    schemaVersion: 1, protocolVersion: 1, code: 'ABC234', status: 'active', revision: 7,
+    schemaVersion: 1, protocolVersion: PROTOCOL_VERSION, code: 'ABC234', status: 'active', revision: 7,
     hostSeatId: aliceId, seats: [seat(aliceId, 'Alice', 1), seat(bobId, 'Bob', 2), seat(spectatorId, 'Spectator', 3)],
     game: game(), tickets: [], processedCommands: [], updatedAt: 1, expiresAt: 2, expiredAt: null,
     ...overrides,
@@ -40,7 +41,7 @@ function room(overrides: Partial<StoredRoom> = {}): StoredRoom {
 }
 
 function command(clientCommandId: string, action: CommandEnvelope['action'], expectedRevision = 7): CommandEnvelope {
-  return { type: 'command', protocolVersion: 1, clientCommandId, expectedRevision, action };
+  return { type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId, expectedRevision, action };
 }
 
 const guessCommand = command('guess-1', { type: 'guess', guess: 'red' });
@@ -149,6 +150,35 @@ describe('applyRoomCommand', () => {
     const invalidGuess = command('wrong-kind', { type: 'guess', guess: 'higher' });
     expect(applyRoomCommand(room(), aliceId, invalidGuess, deps, now))
       .toMatchObject({ ok: false, code: 'ACTION_INVALID' });
+  });
+
+  it('lets the rider answer bus questions but not the host or spectators', () => {
+    const busRoom = room({ game: game({ phase: 'bus', busRiderId: bobId, busDeck: cards }) });
+    const busGuess = command('bus-guess', { type: 'bus_guess', guess: 'black' });
+
+    expect(applyRoomCommand(busRoom, aliceId, busGuess, deps, now)) // host
+      .toMatchObject({ ok: false, code: 'ACTION_FORBIDDEN' });
+    expect(applyRoomCommand(busRoom, spectatorId, busGuess, deps, now))
+      .toMatchObject({ ok: false, code: 'ACTION_FORBIDDEN' });
+
+    const guessed = applyRoomCommand(busRoom, bobId, busGuess, deps, now);
+    if (!guessed.ok) throw new Error('rider guess must pass');
+    expect(guessed.room.game?.busResult).toEqual({ correct: true, drinks: 0 }); // 2S is black
+  });
+
+  it('rejects a bus guess that does not belong to the current question', () => {
+    const busRoom = room({ game: game({ phase: 'bus', busRiderId: bobId, busDeck: cards, busStage: 1 }) });
+    expect(applyRoomCommand(busRoom, bobId, command('bus-wrong-kind', { type: 'bus_guess', guess: 'red' }), deps, now))
+      .toMatchObject({ ok: false, code: 'ACTION_INVALID' });
+  });
+
+  it('rejects a second bus guess while the result is pending', () => {
+    const busRoom = room({ game: game({
+      phase: 'bus', busRiderId: bobId, busDeck: cards, busCursor: 1,
+      busRevealed: [cards[0]], busResult: { correct: true, drinks: 0 },
+    }) });
+    expect(applyRoomCommand(busRoom, bobId, command('bus-pending', { type: 'bus_guess', guess: 'red' }), deps, now))
+      .toMatchObject({ ok: false, code: 'ACTION_FORBIDDEN' }); // policy only allows bus_advance now
   });
 
   it('removes credentials belonging to a removed lobby player', () => {

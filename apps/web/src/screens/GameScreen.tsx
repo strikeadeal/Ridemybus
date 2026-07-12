@@ -1,10 +1,11 @@
 import { lazy, Suspense } from 'react';
-import type { Suit, Guess, Card } from '@ridemybus/game-core';
+import type { Guess, Card } from '@ridemybus/game-core';
 import { STAGE_ORDER, STAGE_LABEL } from '@ridemybus/game-core';
 import type { HandoffGameView, PlayingGameView } from '@ridemybus/protocol';
 import type { GameUiProps } from '../game-ui/types';
+import { formatCard } from '../game-ui/formatCard';
 import { StageTrack } from '../components/StageTrack/StageTrack';
-import { Choice } from '../components/Choice/Choice';
+import { GuessControls } from '../components/GuessControls/GuessControls';
 import styles from './GameScreen.module.css';
 
 // CardTable is built in parallel; wrap in lazy so a missing module is a runtime
@@ -83,19 +84,6 @@ interface PlayingViewProps {
   utilityAction?: GameUiProps['utilityAction'];
 }
 
-const RANK_NAME: Record<number, string> = {
-  2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8',
-  9: '9', 10: '10', 11: 'Jack', 12: 'Queen', 13: 'King', 14: 'Ace',
-};
-
-const SUIT_NAME: Record<Suit, string> = {
-  spades: 'Spades', hearts: 'Hearts', diamonds: 'Diamonds', clubs: 'Clubs',
-};
-
-function formatCard(card: Card): string {
-  return `${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}`;
-}
-
 function PlayingView({ view, actions, disabledActions, onOpenRules, utilityAction }: PlayingViewProps) {
   const stageId = STAGE_ORDER[view.stage];
   const question = STAGE_LABEL[stageId];
@@ -141,7 +129,7 @@ function PlayingView({ view, actions, disabledActions, onOpenRules, utilityActio
           <>
             <h2 className={styles.questionLabel}>{question}</h2>
             {actions.guess
-              ? <ChoiceButtons stageId={stageId} onGuess={handleGuess} disabled={disabledActions.includes('guess')} />
+              ? <GuessControls stageId={stageId} onGuess={handleGuess} disabled={disabledActions.includes('guess')} />
               : <p aria-live="polite">Waiting for {view.activePlayerName} to guess.</p>}
           </>
         ) : (
@@ -206,60 +194,3 @@ function ResultBanner({ correct, drinks, revealedCard, isLastStage, onAdvance, a
   );
 }
 
-/* ---- Choice buttons per stage ---------------------------------------------- */
-
-interface ChoiceButtonsProps {
-  stageId: typeof STAGE_ORDER[number];
-  onGuess: (v: Guess) => void;
-  disabled: boolean;
-}
-
-function ChoiceButtons({ stageId, onGuess, disabled }: ChoiceButtonsProps) {
-  switch (stageId) {
-    case 'colour':
-      return (
-        <div className={styles.choiceRow}>
-          <Choice label="Red"   tone="red"   onClick={() => onGuess('red')}   disabled={disabled} />
-          <Choice label="Black" tone="black" onClick={() => onGuess('black')} disabled={disabled} />
-        </div>
-      );
-
-    case 'highLow':
-      return (
-        <div className={styles.choiceRow}>
-          <Choice label="Higher" onClick={() => onGuess('higher')} disabled={disabled} />
-          <Choice label="Lower"  onClick={() => onGuess('lower')}  disabled={disabled} />
-        </div>
-      );
-
-    case 'insideOutside':
-      return (
-        <div className={styles.choiceRow}>
-          <Choice label="Inside"  onClick={() => onGuess('inside')}  disabled={disabled} />
-          <Choice label="Outside" onClick={() => onGuess('outside')} disabled={disabled} />
-        </div>
-      );
-
-    case 'suit': {
-      const suits: { value: Suit; label: string; tone: 'red' | 'black' }[] = [
-        { value: 'spades',   label: '♠ Spades',   tone: 'black' },
-        { value: 'hearts',   label: '♥ Hearts',   tone: 'red'   },
-        { value: 'diamonds', label: '♦ Diamonds', tone: 'red'   },
-        { value: 'clubs',    label: '♣ Clubs',    tone: 'black' },
-      ];
-      return (
-        <div className={styles.suitGrid}>
-          {suits.map(s => (
-            <Choice
-              key={s.value}
-              label={s.label}
-              tone={s.tone}
-              onClick={() => onGuess(s.value)}
-              disabled={disabled}
-            />
-          ))}
-        </div>
-      );
-    }
-  }
-}

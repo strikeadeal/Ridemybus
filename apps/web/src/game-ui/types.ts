@@ -9,8 +9,8 @@ export interface GameUiActions {
   flipPyramid?(): void;
   layDown?(pyramidCardId: string, playerId: string, cardId: string, targetId: string): void;
   nextPyramid?(): void;
-  flipBus?(busIndex: number): void;
-  nextBus?(busIndex: number): void;
+  busGuess?(guess: Guess): void;
+  busAdvance?(): void;
   playAgain?(): void;
   returnLobby?(): void;
   endRound?(): void;

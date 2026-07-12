@@ -71,7 +71,7 @@ export type Phase =
   | 'handoff'   // "Pass to <name>" before a turn begins
   | 'playing'   // mid-turn, answering a stage
   | 'pyramid'   // Phase Two: flip pyramid cards
-  | 'bus'       // Phase Three: bus rider answers 10 cards
+  | 'bus'       // Phase Three: bus rider answers 4 questions in a row
   | 'gameOver'; // game complete
 
 /* --- Per-stage feedback (inline, not a separate phase) ------------------- */
@@ -98,13 +98,11 @@ export type PyramidRow = PyramidCard[];
 
 export const PYRAMID_ROW_SIZES = [5, 4, 3, 2, 1] as const;
 
-/* --- Phase Three: Bus ---------------------------------------------------- */
-export interface BusCard {
-  card: Card;
-  flipped: boolean;
-}
-
-export const BUS_CARD_COUNT = 10;
+/* --- Phase Three: Bus ----------------------------------------------------
+   The rider answers the four Phase One questions in a row from a fresh
+   52-card deck. A wrong answer costs one drink and restarts from question 1
+   with newly-drawn cards; four straight correct answers escape the bus. */
+export const BUS_STAGE_COUNT = 4;
 
 /* --- Hands carried from Phase One into Phase Two ------------------------- */
 export type Hands = Record<string /* playerId */, Card[]>;
@@ -140,9 +138,18 @@ export interface GameState {
 
   /** Phase Three */
   busRiderId: string | null;
-  busCards: BusCard[];
-  /** 0-based flat cursor over the 10 bus cards. */
-  busIndex: number;
+  /** Fresh 52-card deck for the bus, independent of `deck`. */
+  busDeck: Card[];
+  /** Index of the next undealt card in busDeck. */
+  busCursor: number;
+  /** Cards revealed this attempt, in deal order (max 4, positional like `revealed`). */
+  busRevealed: Card[];
+  /** The bus question currently being answered (0..3 → STAGE_ORDER). */
+  busStage: number;
+  /** Inline feedback for the last bus guess; null while awaiting a guess. */
+  busResult: StageResult | null;
+  /** Total drinks the rider has taken on the bus (one per failed attempt). */
+  busDrinks: number;
 }
 
 /* --- Actions the screens may dispatch ------------------------------------ */
@@ -157,8 +164,8 @@ export type GameAction =
   | { type: 'FLIP_PYRAMID' }         // flip the current pyramid card
   | { type: 'LAY_DOWN'; playerId: string; cardId: string; targetId: string }
   | { type: 'NEXT_PYRAMID' }         // move flipIndex forward
-  | { type: 'FLIP_BUS' }             // flip the current bus card
-  | { type: 'NEXT_BUS' }             // move busIndex forward
+  | { type: 'BUS_GUESS'; guess: Guess } // rider answers the current bus question
+  | { type: 'BUS_ADVANCE' }          // dismiss busResult: next question, restart, or escape
   | { type: 'PLAY_AGAIN' }           // keep roster, fresh deck, back to handoff
   | { type: 'RESET' };               // back to roster, keep players
 
