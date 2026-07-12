@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [claude/tender-keller-jvp4kd]
+    branches: [Main]
   workflow_dispatch:
 
 # Allow this workflow to publish to Pages

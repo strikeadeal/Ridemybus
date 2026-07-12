@@ -1,7 +1,7 @@
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 async function contextWithRevisionTracking(browser: Browser, storageState?: Awaited<ReturnType<BrowserContext['storageState']>>) {
-  const context = await browser.newContext({ ...devices['iPhone 15'], storageState });
+  const context = await browser.newContext({ ...devices['iPhone 15'], reducedMotion: 'reduce', storageState });
   await context.addInitScript(() => {
     (window as Window & { __roomRevision?: number }).__roomRevision = -1;
     const NativeWebSocket = window.WebSocket;

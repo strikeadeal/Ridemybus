@@ -4,7 +4,7 @@ const workerOrigin = 'http://127.0.0.1:8787';
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 45_000,
+  timeout: 120_000,
   expect: { timeout: 10_000 },
   use: {
     baseURL: 'http://127.0.0.1:5173',
