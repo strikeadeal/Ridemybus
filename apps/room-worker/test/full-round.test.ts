@@ -195,7 +195,13 @@ class SixSeatRoomHarness {
     }
   }
 
-  close() { for (const seat of this.seats) seat.socket.close(1000, 'test complete'); }
+  async close() {
+    for (const seat of this.seats) seat.socket.close(1000, 'test complete');
+    // Let the Durable Object flush its socket_closed telemetry before vitest
+    // tears down the worker RPC, or the run flakes with
+    // "EnvironmentTeardownError: Closing rpc while onUserConsoleLog was pending".
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
 }
 
 it('completes one authoritative six-seat round', async () => {
@@ -215,5 +221,5 @@ it('completes one authoritative six-seat round', async () => {
     expect(authoritativeState.game?.busDrinks).toBe(1);
     expect(harness.latestViews.every(view => view.game?.phase === 'gameOver')).toBe(true);
     harness.expectNoPhaseOneLeaks();
-  } finally { harness.close(); }
+  } finally { await harness.close(); }
 });
