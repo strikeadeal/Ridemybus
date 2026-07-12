@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Card, Rank } from '@ridemybus/game-core';
-import type { BusGameView, CommandAction, GameView, PyramidGameView, RoomView } from '@ridemybus/protocol';
+import { PROTOCOL_VERSION, type CommandAction, type GameView, type PyramidGameView, type RoomView } from '@ridemybus/protocol';
 import { OnlineGame } from './OnlineGame';
 
 const card = (id: string, rank: Rank = 7, suit: Card['suit'] = 'hearts'): Card => ({ id, rank, suit });
@@ -12,7 +12,7 @@ const seats = [
 ];
 function room(game: GameView, overrides: Partial<RoomView> = {}): RoomView {
   return {
-    protocolVersion: 1, roomCode: 'ABC234', revision: 1, status: 'active',
+    protocolVersion: PROTOCOL_VERSION, roomCode: 'ABC234', revision: 1, status: 'active',
     selfSeatId: 'alice', hostSeatId: 'alice', seats,
     pause: { active: false, mode: 'grace', offlineSeatIds: [] },
     allowedActions: [], game, ...overrides,
@@ -77,7 +77,30 @@ describe('OnlineGame', () => {
     expect(screen.queryByRole('button', { name: 'Next card' })).not.toBeInTheDocument();
   });
 
-  it('sends exact host pyramid, bus and completion commands', async () => {
+  it('lets the rider answer bus questions while others spectate', async () => {
+    const command = vi.fn();
+    const busGame: GameView = {
+      phase: 'bus', rider: { id: 'bob', name: 'Bob' },
+      stage: 0, stageId: 'colour', revealed: [], stageResult: null, drinks: 0,
+    };
+    const { rerender } = render(<OnlineGame view={room(busGame)} command={command} onLeave={vi.fn()} />);
+    expect(screen.getByText('Waiting for Bob to call it.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Red' })).not.toBeInTheDocument();
+
+    rerender(<OnlineGame view={room(busGame, { selfSeatId: 'bob', allowedActions: ['bus_guess'] })} command={command} onLeave={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Red' }));
+    expect(command).toHaveBeenLastCalledWith({ type: 'bus_guess', guess: 'red' });
+
+    const wrongResult: GameView = {
+      ...busGame, revealed: [card('bus-one', 7, 'spades')], stageResult: { correct: false, drinks: 1 },
+    };
+    rerender(<OnlineGame view={room(wrongResult, { selfSeatId: 'bob', allowedActions: ['bus_advance'] })} command={command} onLeave={vi.fn()} />);
+    expect(screen.getByText(/Back to question 1/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Draw again' }));
+    expect(command).toHaveBeenLastCalledWith({ type: 'bus_advance' });
+  });
+
+  it('sends exact host pyramid and completion commands', async () => {
     const command = vi.fn();
     const hidden = (row: number) => ({ card: null, row, flipped: false as const, laidBy: [] });
     const pyramid = [5, 4, 3, 2, 1].map((length, row) => Array.from({ length }, () => hidden(row))) as unknown as PyramidGameView['pyramid'];
@@ -91,18 +114,7 @@ describe('OnlineGame', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next card' }));
     expect(command).toHaveBeenLastCalledWith({ type: 'next_pyramid' });
 
-    const busCards = Array.from({ length: 10 }, () => ({ card: null, flipped: false as const }));
-    rerender(<OnlineGame view={room({ phase: 'bus', rider: { id: 'bob', name: 'Bob' }, busCards, busIndex: 3 }, { allowedActions: ['flip_bus'] })} command={command} onLeave={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Flip card 4 of 10' }));
-    expect(command).toHaveBeenLastCalledWith({ type: 'flip_bus', busIndex: 3 });
-
-    const revealedBus = [...busCards] as BusGameView['busCards'];
-    revealedBus[3] = { card: card('bus-four'), flipped: true };
-    rerender(<OnlineGame view={room({ phase: 'bus', rider: { id: 'bob', name: 'Bob' }, busCards: revealedBus, busIndex: 3 }, { allowedActions: ['next_bus'] })} command={command} onLeave={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Next card' }));
-    expect(command).toHaveBeenLastCalledWith({ type: 'next_bus', busIndex: 3 });
-
-    rerender(<OnlineGame view={room({ phase: 'gameOver', rider: { id: 'bob', name: 'Bob' }, nobodyRode: false }, { status: 'complete', allowedActions: ['play_again', 'return_lobby'] })} command={command} onLeave={vi.fn()} />);
+    rerender(<OnlineGame view={room({ phase: 'gameOver', rider: { id: 'bob', name: 'Bob' }, nobodyRode: false, busDrinks: 2 }, { status: 'complete', allowedActions: ['play_again', 'return_lobby'] })} command={command} onLeave={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Play again' }));
     await userEvent.click(screen.getByRole('button', { name: 'New roster' }));
     expect(command).toHaveBeenCalledWith({ type: 'play_again' });

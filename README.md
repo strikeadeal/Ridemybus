@@ -41,8 +41,11 @@ home indicator.
   inside/outside, and suit. Every dealt card remains in that player's hand.
 - **Build the pyramid:** cards are flipped from the five-card base to the apex.
   Players lay matching ranks and assign the row's drinks.
-- **Ride the bus:** the player holding the most cards rides; picture cards cost
-  one to four drinks.
+- **Ride the bus:** the player holding the most cards rides (ties go to the
+  highest total rank, then seat order). The rider answers the four calls —
+  red/black, higher/lower, inside/outside, suit — in a row from a freshly
+  reshuffled 52-card deck. A wrong answer costs one drink and restarts from
+  question 1 with new cards; four straight correct answers end the ride.
 
 The deck has 52 cards and no jokers. Ace is high. Equal ranks lose a
 higher/lower call, and inside is strictly between the two boundary cards.

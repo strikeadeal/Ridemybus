@@ -91,3 +91,75 @@ test('two iPhones pause and reconnect without leaking cards', async ({ browser }
 
   await Promise.all([aliceContext.close(), bobContext.close()]);
 });
+
+test('the bus rider answers the four calls while the other player spectates', async ({ browser }) => {
+  const aliceContext = await contextWithRevisionTracking(browser);
+  const bobContext = await contextWithRevisionTracking(browser);
+  const alice = await aliceContext.newPage();
+  const bob = await bobContext.newPage();
+
+  await alice.goto('/Ridemybus/');
+  await alice.getByRole('button', { name: 'Play online' }).click();
+  await alice.getByLabel('Display name').fill('Alice');
+  await alice.getByRole('button', { name: 'Create room' }).click();
+  const codeRegion = alice.getByLabel(/^Room code /);
+  await expect(codeRegion).toBeVisible();
+  const roomCode = (await codeRegion.textContent())?.trim();
+  if (!roomCode) throw new Error('room code missing');
+  await bob.goto(`/Ridemybus/?room=${roomCode}`);
+  await bob.getByLabel('Display name').fill('Bob');
+  await bob.getByRole('button', { name: 'Join room' }).click();
+  await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible();
+  await alice.getByRole('button', { name: 'Start game' }).click();
+
+  // Phase One for both players — the guesses don't need to be right.
+  for (const page of [alice, bob]) {
+    await page.getByRole('button', { name: 'Start my turn' }).click();
+    const guesses = ['Red', 'Higher', 'Inside', '♠ Spades'];
+    for (const [stage, guess] of guesses.entries()) {
+      await page.getByRole('button', { name: guess }).click();
+      await page.getByRole('button', { name: stage === 3 ? 'Lock in my hand' : 'Next stage' }).click();
+    }
+  }
+
+  // Phase Two — the host flips through all 15 pyramid cards.
+  for (let card = 0; card < 15; card += 1) {
+    await alice.getByRole('button', { name: 'Flip this card' }).click();
+    await alice.getByRole('button', { name: 'Next card' }).click();
+  }
+
+  // Phase Three — one player rides, the other spectates.
+  await expect(alice.getByText('Phase Three — Riding the Bus')).toBeVisible();
+  await expect(bob.getByText('Phase Three — Riding the Bus')).toBeVisible();
+  let aliceIsRider = false;
+  await expect.poll(async () => {
+    if (await alice.getByRole('button', { name: 'Red', exact: true }).count()) { aliceIsRider = true; return true; }
+    return (await bob.getByRole('button', { name: 'Red', exact: true }).count()) > 0;
+  }).toBe(true);
+  const rider = aliceIsRider ? alice : bob;
+  const spectatorPage = aliceIsRider ? bob : alice;
+
+  await expect(rider.getByRole('heading', { name: 'Red or Black' })).toBeVisible();
+  await expect(spectatorPage.getByText(/Waiting for (Alice|Bob) to call it\./)).toBeVisible();
+  await expect(spectatorPage.getByRole('button', { name: 'Red', exact: true })).toHaveCount(0);
+
+  await rider.getByRole('button', { name: 'Red', exact: true }).click();
+  // The deck is server-shuffled, so accept either outcome and assert its flow.
+  const wrongBanner = rider.getByText('Wrong — drink one. Back to question 1.');
+  const correctBanner = rider.getByText('Correct.', { exact: true });
+  await expect(wrongBanner.or(correctBanner)).toBeVisible();
+
+  if (await wrongBanner.isVisible()) {
+    await expect(spectatorPage.getByText('Wrong — drink one. Back to question 1.')).toBeVisible();
+    await rider.getByRole('button', { name: 'Draw again' }).click();
+    await expect(rider.getByText('Drinks so far: 1')).toBeVisible();
+    await expect(rider.getByRole('heading', { name: 'Red or Black' })).toBeVisible();
+  } else {
+    await expect(spectatorPage.getByText('Correct.', { exact: true })).toBeVisible();
+    await rider.getByRole('button', { name: 'Next question' }).click();
+    await expect(rider.getByRole('heading', { name: 'Higher or Lower' })).toBeVisible();
+    await expect(spectatorPage.getByText(/Waiting for (Alice|Bob) to call it\./)).toBeVisible();
+  }
+
+  await Promise.all([aliceContext.close(), bobContext.close()]);
+});

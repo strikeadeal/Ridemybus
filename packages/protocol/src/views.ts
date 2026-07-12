@@ -46,11 +46,6 @@ export const PyramidCardViewSchema = z.discriminatedUnion('flipped', [
   }).strict(),
 ]);
 
-export const BusCardViewSchema = z.discriminatedUnion('flipped', [
-  z.object({ card: z.null(), flipped: z.literal(false) }).strict(),
-  z.object({ card: CardSchema, flipped: z.literal(true) }).strict(),
-]);
-
 export const HandoffGameViewSchema = z.object({
   phase: z.literal('handoff'),
   activePlayerId: IdSchema,
@@ -113,14 +108,18 @@ export const PyramidGameViewSchema = z.object({
 export const BusGameViewSchema = z.object({
   phase: z.literal('bus'),
   rider: PlayerViewSchema,
-  busCards: z.array(BusCardViewSchema).length(10),
-  busIndex: z.number().int().min(0).max(10),
+  stage: z.number().int().min(0).max(3),
+  stageId: StageIdSchema,
+  revealed: z.array(CardSchema).max(4),
+  stageResult: StageResultSchema.nullable(),
+  drinks: z.number().int().nonnegative(),
 }).strict();
 
 export const GameOverGameViewSchema = z.object({
   phase: z.literal('gameOver'),
   rider: PlayerViewSchema.nullable(),
   nobodyRode: z.boolean(),
+  busDrinks: z.number().int().nonnegative().nullable(),
 }).strict();
 
 export const GameViewSchema = z.discriminatedUnion('phase', [
@@ -176,7 +175,6 @@ export type PauseView = z.infer<typeof PauseViewSchema>;
 export type PlayerView = z.infer<typeof PlayerViewSchema>;
 export type LaidCardView = z.infer<typeof LaidCardViewSchema>;
 export type PyramidCardView = z.infer<typeof PyramidCardViewSchema>;
-export type BusCardView = z.infer<typeof BusCardViewSchema>;
 export type HandoffGameView = z.infer<typeof HandoffGameViewSchema>;
 export type PlayingGameView = z.infer<typeof PlayingGameViewSchema>;
 export type PyramidGameView = z.infer<typeof PyramidGameViewSchema>;

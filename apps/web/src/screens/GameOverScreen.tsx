@@ -23,7 +23,9 @@ export function GameOverScreen({ view, actions, disabledActions = [], utilityAct
         {nobodyRode
           ? 'Nobody rode the bus — the table cleared out.'
           : riderPlayer
-            ? `${riderPlayer.name} rode the bus.`
+            ? view.busDrinks === 0
+              ? `${riderPlayer.name} escaped the bus without a single drink.`
+              : `${riderPlayer.name} escaped the bus after ${view.busDrinks} ${view.busDrinks === 1 ? 'drink' : 'drinks'}.`
             : 'The bus has been ridden.'}
       </p>
 

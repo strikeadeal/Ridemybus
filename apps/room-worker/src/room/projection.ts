@@ -1,7 +1,7 @@
 import { STAGE_ORDER } from '@ridemybus/game-core';
 import type { Card, GameState, Player } from '@ridemybus/game-core';
 import { RoomViewSchema } from '@ridemybus/protocol';
-import type { BusCardView, GameView, PyramidCardView, RoomView } from '@ridemybus/protocol';
+import type { GameView, PyramidCardView, RoomView } from '@ridemybus/protocol';
 import { allowedActionsFor } from './policy';
 import type { StoredRoom } from './state';
 
@@ -63,13 +63,17 @@ function projectGame(game: GameState, seatId: string): GameView | null {
     case 'bus': {
       const rider = game.players.find(player => player.id === game.busRiderId);
       if (!rider) throw new Error('Bus rider is missing from the room game.');
+      const stageId = STAGE_ORDER[game.busStage];
+      if (!stageId) throw new Error(`Invalid bus stage: ${game.busStage}`);
+      // Revealed bus cards are an open table — the same view for every seat
       return {
         phase: 'bus',
         rider: { id: rider.id, name: rider.name },
-        busCards: game.busCards.map((entry): BusCardView => entry.flipped
-          ? { card: entry.card, flipped: true }
-          : { card: null, flipped: false }),
-        busIndex: game.busIndex,
+        stage: game.busStage,
+        stageId,
+        revealed: game.busRevealed,
+        stageResult: game.busResult,
+        drinks: game.busDrinks,
       };
     }
     case 'gameOver': {
@@ -78,6 +82,7 @@ function projectGame(game: GameState, seatId: string): GameView | null {
         phase: 'gameOver',
         rider: rider ? { id: rider.id, name: rider.name } : null,
         nobodyRode: game.busRiderId === null,
+        busDrinks: game.busRiderId === null ? null : game.busDrinks,
       };
     }
     default: {

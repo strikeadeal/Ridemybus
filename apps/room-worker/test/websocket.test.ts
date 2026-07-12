@@ -1,14 +1,14 @@
 import { SELF } from 'cloudflare:test';
-import { CreateRoomResponseSchema, JoinRoomResponseSchema, ServerMessageSchema, SocketTicketResponseSchema } from '@ridemybus/protocol';
+import { PROTOCOL_VERSION, CreateRoomResponseSchema, JoinRoomResponseSchema, ServerMessageSchema, SocketTicketResponseSchema } from '@ridemybus/protocol';
 import { describe, expect, it } from 'vitest';
 
 const origin = 'http://localhost:5173';
 const headers = { 'content-type': 'application/json', origin };
 
 async function setup() {
-  const created = await SELF.fetch('https://rooms.test/rooms', { method: 'POST', headers, body: JSON.stringify({ protocolVersion: 1, displayName: 'Alice' }) });
+  const created = await SELF.fetch('https://rooms.test/rooms', { method: 'POST', headers, body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Alice' }) });
   const host = CreateRoomResponseSchema.parse(await created.json());
-  const joined = await SELF.fetch(`https://rooms.test/rooms/${host.roomCode}/join`, { method: 'POST', headers, body: JSON.stringify({ protocolVersion: 1, displayName: 'Bob' }) });
+  const joined = await SELF.fetch(`https://rooms.test/rooms/${host.roomCode}/join`, { method: 'POST', headers, body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Bob' }) });
   const guest = JoinRoomResponseSchema.parse(await joined.json());
   return { host, guest };
 }
@@ -72,7 +72,7 @@ describe('room websocket boundary', () => {
 
     const hostNext = nextMany(hostSocket, 2);
     const guestNext = next(guestSocket);
-    hostSocket.send(JSON.stringify({ type: 'command', protocolVersion: 1, clientCommandId: 'start-1', expectedRevision: 0, action: { type: 'start_game' } }));
+    hostSocket.send(JSON.stringify({ type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'start-1', expectedRevision: 0, action: { type: 'start_game' } }));
     const [hostMessages, guestSnapshot] = await Promise.all([hostNext, guestNext]);
     expect(hostMessages[0]).toMatchObject({ type: 'ack', clientCommandId: 'start-1', revision: 1 });
     const hostSnapshot = hostMessages[1];
@@ -97,7 +97,7 @@ describe('room websocket boundary', () => {
 
     const hostStarted = nextMany(hostSocket, 2);
     const guestStarted = next(replacement);
-    hostSocket.send(JSON.stringify({ type: 'command', protocolVersion: 1, clientCommandId: 'start-replacement', expectedRevision: 0, action: { type: 'start_game' } }));
+    hostSocket.send(JSON.stringify({ type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'start-replacement', expectedRevision: 0, action: { type: 'start_game' } }));
     await Promise.all([hostStarted, guestStarted]);
     const paused = next(hostSocket);
     replacement.close(1000, 'network lost');
@@ -116,11 +116,11 @@ describe('room websocket boundary', () => {
     const guestClosed = closed(guestSocket);
     const removed = nextMany(hostSocket, 2);
     hostSocket.send(JSON.stringify({
-      type: 'command', protocolVersion: 1, clientCommandId: 'remove-guest', expectedRevision: 0,
+      type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'remove-guest', expectedRevision: 0,
       action: { type: 'remove_player', seatId: guest.seatId },
     }));
     guestSocket.send(JSON.stringify({
-      type: 'command', protocolVersion: 1, clientCommandId: 'removed-rename', expectedRevision: 1,
+      type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'removed-rename', expectedRevision: 1,
       action: { type: 'rename_self', name: 'Intruder' },
     }));
 
@@ -131,7 +131,7 @@ describe('room websocket boundary', () => {
 
     const renamed = nextMany(hostSocket, 2);
     hostSocket.send(JSON.stringify({
-      type: 'command', protocolVersion: 1, clientCommandId: 'host-rename', expectedRevision: 1,
+      type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'host-rename', expectedRevision: 1,
       action: { type: 'rename_self', name: 'Alice Updated' },
     }));
     const [renameAck, renameSnapshot] = await renamed;

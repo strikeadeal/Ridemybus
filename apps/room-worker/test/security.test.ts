@@ -1,9 +1,9 @@
 import { SELF } from 'cloudflare:test';
-import { CreateRoomResponseSchema, JoinRoomResponseSchema, ServerMessageSchema, SocketTicketResponseSchema } from '@ridemybus/protocol';
+import { PROTOCOL_VERSION, CreateRoomResponseSchema, JoinRoomResponseSchema, ServerMessageSchema, SocketTicketResponseSchema } from '@ridemybus/protocol';
 import { expect, it, vi } from 'vitest';
 
 const origin = 'http://localhost:5173';
-const body = JSON.stringify({ protocolVersion: 1, displayName: 'Alice' });
+const body = JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Alice' });
 
 it.each([
   ['oversized body', new Request('https://rooms.test/rooms', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: 'x'.repeat(16_385) }), 413],
@@ -43,7 +43,7 @@ it('logs command metadata without actual credentials, deck, or private card iden
   const spy = vi.spyOn(console, 'log').mockImplementation((...values) => captured.push(values));
   const createdResponse = await SELF.fetch('https://rooms.test/rooms', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body });
   const host = CreateRoomResponseSchema.parse(await createdResponse.json());
-  const joinedResponse = await SELF.fetch(`https://rooms.test/rooms/${host.roomCode}/join`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ protocolVersion: 1, displayName: 'Bob' }) });
+  const joinedResponse = await SELF.fetch(`https://rooms.test/rooms/${host.roomCode}/join`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Bob' }) });
   JoinRoomResponseSchema.parse(await joinedResponse.json());
   const ticketResponse = await SELF.fetch(`https://rooms.test/rooms/${host.roomCode}/socket-ticket`, { method: 'POST', headers: { origin, authorization: `Bearer ${host.reconnectToken}` } });
   const socketTicket = SocketTicketResponseSchema.parse(await ticketResponse.json()).ticket;
@@ -51,9 +51,9 @@ it('logs command metadata without actual credentials, deck, or private card iden
   const socket = connected.webSocket!;
   socket.accept();
   await next(socket);
-  await command(socket, { type: 'command', protocolVersion: 1, clientCommandId: 'secure-start', expectedRevision: 0, action: { type: 'start_game' } });
-  await command(socket, { type: 'command', protocolVersion: 1, clientCommandId: 'secure-begin', expectedRevision: 1, action: { type: 'begin_turn' } });
-  const snapshot = await command(socket, { type: 'command', protocolVersion: 1, clientCommandId: 'secure-guess', expectedRevision: 2, action: { type: 'guess', guess: 'red' } });
+  await command(socket, { type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'secure-start', expectedRevision: 0, action: { type: 'start_game' } });
+  await command(socket, { type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'secure-begin', expectedRevision: 1, action: { type: 'begin_turn' } });
+  const snapshot = await command(socket, { type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: 'secure-guess', expectedRevision: 2, action: { type: 'guess', guess: 'red' } });
   const cardIds = snapshot.type === 'snapshot' && snapshot.view.game && 'ownHand' in snapshot.view.game
     ? snapshot.view.game.ownHand.map(card => card.id) : [];
   expect(cardIds.length).toBeGreaterThan(0);

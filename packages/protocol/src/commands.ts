@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { GuessSchema } from './cards';
 
-export const PROTOCOL_VERSION = 1 as const;
+export const PROTOCOL_VERSION = 2 as const;
 
 export const IdSchema = z.string()
   .min(1)
@@ -21,8 +21,8 @@ export const AllowedActionSchema = z.enum([
   'flip_pyramid',
   'lay_down',
   'next_pyramid',
-  'flip_bus',
-  'next_bus',
+  'bus_guess',
+  'bus_advance',
   'play_again',
   'return_lobby',
   'end_round',
@@ -43,8 +43,8 @@ export const CommandActionSchema = z.discriminatedUnion('type', [
     targetId: IdSchema,
   }).strict(),
   z.object({ type: z.literal('next_pyramid') }).strict(),
-  z.object({ type: z.literal('flip_bus'), busIndex: z.number().int().min(0).max(9) }).strict(),
-  z.object({ type: z.literal('next_bus'), busIndex: z.number().int().min(0).max(9) }).strict(),
+  z.object({ type: z.literal('bus_guess'), guess: GuessSchema }).strict(),
+  z.object({ type: z.literal('bus_advance') }).strict(),
   z.object({ type: z.literal('play_again') }).strict(),
   z.object({ type: z.literal('return_lobby') }).strict(),
   z.object({ type: z.literal('end_round') }).strict(),

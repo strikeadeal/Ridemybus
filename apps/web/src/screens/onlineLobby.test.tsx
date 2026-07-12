@@ -1,14 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoomView } from '@ridemybus/protocol';
+import { PROTOCOL_VERSION, type RoomView } from '@ridemybus/protocol';
 import type { OnlineApi } from '../online/api';
 import { canSendLobbyCommands, OnlineApp } from '../online/OnlineApp';
 import { loadSession, saveSession } from '../online/sessionStore';
 import { LobbyScreen } from './LobbyScreen';
 
 const hostView = (overrides: Partial<RoomView> = {}): RoomView => ({
-  protocolVersion: 1,
+  protocolVersion: PROTOCOL_VERSION,
   roomCode: 'ABC234',
   revision: 0,
   status: 'lobby',
@@ -24,7 +24,7 @@ const hostView = (overrides: Partial<RoomView> = {}): RoomView => ({
   ...overrides,
 });
 
-const response = { protocolVersion: 1 as const, roomCode: 'ABC234', seatId: 'seat-host', reconnectToken: 'host-secret', view: hostView() };
+const response = { protocolVersion: PROTOCOL_VERSION, roomCode: 'ABC234', seatId: 'seat-host', reconnectToken: 'host-secret', view: hostView() };
 
 function fakeApi(overrides: Partial<OnlineApi> = {}): OnlineApi {
   return {

@@ -38,8 +38,12 @@ describe('initialState', () => {
   it('pyramid is empty',        () => expect(initialState.pyramid).toHaveLength(0));
   it('flipIndex is 0',          () => expect(initialState.flipIndex).toBe(0));
   it('busRiderId is null',      () => expect(initialState.busRiderId).toBeNull());
-  it('busCards is empty',       () => expect(initialState.busCards).toHaveLength(0));
-  it('busIndex is 0',           () => expect(initialState.busIndex).toBe(0));
+  it('busDeck is empty',        () => expect(initialState.busDeck).toHaveLength(0));
+  it('busCursor is 0',          () => expect(initialState.busCursor).toBe(0));
+  it('busRevealed is empty',    () => expect(initialState.busRevealed).toHaveLength(0));
+  it('busStage is 0',           () => expect(initialState.busStage).toBe(0));
+  it('busResult is null',       () => expect(initialState.busResult).toBeNull());
+  it('busDrinks is 0',          () => expect(initialState.busDrinks).toBe(0));
 });
 
 // ---------------------------------------------------------------------------
@@ -480,20 +484,28 @@ describe('Multi-player Phase One — shared deck', () => {
       s = reduce(s, { type: 'FLIP_PYRAMID' });
       s = reduce(s, { type: 'NEXT_PYRAMID' });
     }
-    for (let card = 0; card < 10; card += 1) {
-      s = reduce(s, { type: 'FLIP_BUS' });
-      s = reduce(s, { type: 'NEXT_BUS' });
-    }
+    // Bus deck is an ordered buildDeck(): 2S, 3S, 4S, 5S →
+    // black, higher (3>2), outside (4 outside 2..3), spades
+    s = [
+      { type: 'BUS_GUESS', guess: 'black' },
+      { type: 'BUS_ADVANCE' },
+      { type: 'BUS_GUESS', guess: 'higher' },
+      { type: 'BUS_ADVANCE' },
+      { type: 'BUS_GUESS', guess: 'outside' },
+      { type: 'BUS_ADVANCE' },
+      { type: 'BUS_GUESS', guess: 'spades' },
+      { type: 'BUS_ADVANCE' },
+    ].reduce((state, action) => reduce(state, action as GameAction), s);
 
     const dealtIds = [
       ...Object.values(s.hands).flatMap((hand) => hand.map((card) => card.id)),
       ...s.pyramid.flatMap((row) => row.map((cell) => cell.card.id)),
-      ...s.busCards.map(({ card }) => card.id),
     ];
     expect(s.phase).toBe('gameOver');
-    expect(s.dealCursor).toBe(49);
-    expect(dealtIds).toHaveLength(49);
-    expect(new Set(dealtIds).size).toBe(49);
+    expect(s.dealCursor).toBe(39); // 24 hand cards + 15 pyramid; bus uses its own deck
+    expect(dealtIds).toHaveLength(39);
+    expect(new Set(dealtIds).size).toBe(39);
+    expect(s.busDrinks).toBe(0);
   });
 
   it('shared deck is never reshuffled between players', () => {
@@ -834,14 +846,16 @@ describe('NEXT_PYRAMID', () => {
     // Build a state where we're at the last pyramid card (index 14)
     const s = buildPyramidState([[2, 9, 11, 13]]);
     // Advance to flipIndex=14 (the apex)
-    let cur = { ...s, flipIndex: 14 };
+    const cur = { ...s, flipIndex: 14 };
 
     // NEXT_PYRAMID from 14 → 15 → triggers bus phase
     const s2 = gameReducer(cur, { type: 'NEXT_PYRAMID' });
     expect(s2.phase).toBe('bus');
     expect(s2.busRiderId).not.toBeNull();
-    expect(s2.busCards).toHaveLength(10);
-    expect(s2.busIndex).toBe(0);
+    expect(s2.busStage).toBe(0);
+    expect(s2.busRevealed).toHaveLength(0);
+    expect(s2.busResult).toBeNull();
+    expect(s2.busDrinks).toBe(0);
   });
 
   it('all hands empty after pyramid → gameOver', () => {
@@ -856,69 +870,153 @@ describe('NEXT_PYRAMID', () => {
     expect(s3.phase).toBe('gameOver');
   });
 
-  it('deals 10 bus cards', () => {
-    // Give enough deck room
-    const bigDeck = buildDeck(); // 52 cards
-    const s = { ...buildPyramidState([[2, 9, 11, 13]]), deck: bigDeck, dealCursor: 0, flipIndex: 14 };
+  it('deals a fresh 52-card bus deck independent of the shared deck', () => {
+    const s = { ...buildPyramidState([[2, 9, 11, 13]]), flipIndex: 14 };
+    const dealCursorBefore = s.dealCursor;
     const s2 = gameReducer(s, { type: 'NEXT_PYRAMID' });
-    expect(s2.busCards).toHaveLength(10);
-    expect(s2.busCards.every((bc) => !bc.flipped)).toBe(true);
+    expect(s2.busDeck).toHaveLength(52);
+    expect(new Set(s2.busDeck.map((c) => c.id)).size).toBe(52);
+    expect(s2.busCursor).toBe(0);
+    // The shared deck is untouched — the bus deals from its own deck
+    expect(s2.deck).toBe(s.deck);
+    expect(s2.dealCursor).toBe(dealCursorBefore);
   });
 
-  it('keeps pyramid state unchanged when the original deck cannot supply 10 bus cards', () => {
+  it('enters the bus even when the shared deck is nearly exhausted', () => {
     const s = {
       ...buildPyramidState([[2, 9, 11, 13]]),
       deck: buildDeck(),
-      dealCursor: 43,
+      dealCursor: 51,
       flipIndex: 14,
     };
-    expect(gameReducer(s, { type: 'NEXT_PYRAMID' })).toBe(s);
+    const s2 = gameReducer(s, { type: 'NEXT_PYRAMID' });
+    expect(s2.phase).toBe('bus');
+    expect(s2.busDeck).toHaveLength(52);
   });
 });
 
 // ---------------------------------------------------------------------------
-describe('FLIP_BUS / NEXT_BUS', () => {
+describe('BUS_GUESS / BUS_ADVANCE', () => {
+  function busCard(rank: Card['rank'], suit: Card['suit']): Card {
+    return { id: `${rank}${suit[0].toUpperCase()}`, rank, suit };
+  }
+
+  // Deterministic bus deck: 7♠, 10♥, 8♦, 2♣ answer the four questions with
+  // black / higher / inside / clubs; the rest pads the deck out.
   function buildBusState(): GameState {
-    const busCards = Array.from({ length: 10 }, (_, i) => ({
-      card: { id: `B${i}`, rank: 7 as const, suit: 'spades' as const },
-      flipped: false,
-    }));
+    const known = [
+      busCard(7, 'spades'),
+      busCard(10, 'hearts'),
+      busCard(8, 'diamonds'),
+      busCard(2, 'clubs'),
+    ];
+    const padding = buildDeck().filter(
+      (c) => !known.some((k) => k.id === c.id),
+    );
     return {
       ...initialState,
       phase: 'bus' as const,
-      busCards,
-      busIndex: 0,
+      busDeck: [...known, ...padding],
+      busCursor: 0,
+      busRevealed: [],
+      busStage: 0,
+      busResult: null,
+      busDrinks: 0,
       busRiderId: 'player0',
       players: [{ id: 'player0', name: 'Player 0' }],
     };
   }
 
-  it('FLIP_BUS marks busCards[busIndex].flipped = true', () => {
+  it('a correct guess reveals the card and sets a correct result', () => {
+    const s = gameReducer(buildBusState(), { type: 'BUS_GUESS', guess: 'black' });
+    expect(s.busRevealed).toHaveLength(1);
+    expect(s.busRevealed[0].id).toBe('7S');
+    expect(s.busCursor).toBe(1);
+    expect(s.busResult).toEqual({ correct: true, drinks: 0 });
+    expect(s.busStage).toBe(0); // stage advances on BUS_ADVANCE, not here
+  });
+
+  it('a wrong guess sets a drink result without counting the drink yet', () => {
+    const s = gameReducer(buildBusState(), { type: 'BUS_GUESS', guess: 'red' });
+    expect(s.busResult).toEqual({ correct: false, drinks: 1 });
+    expect(s.busDrinks).toBe(0); // counted on BUS_ADVANCE
+  });
+
+  it('BUS_GUESS is a no-op while a result is pending', () => {
+    const s = gameReducer(buildBusState(), { type: 'BUS_GUESS', guess: 'black' });
+    expect(gameReducer(s, { type: 'BUS_GUESS', guess: 'red' })).toBe(s);
+  });
+
+  it('BUS_ADVANCE is a no-op with no pending result', () => {
     const s = buildBusState();
-    const s2 = gameReducer(s, { type: 'FLIP_BUS' });
-    expect(s2.busCards[0].flipped).toBe(true);
-    expect(s2.busCards[1].flipped).toBe(false);
+    expect(gameReducer(s, { type: 'BUS_ADVANCE' })).toBe(s);
   });
 
-  it('NEXT_BUS increments busIndex', () => {
-    const s = buildBusState();
-    const s2 = gameReducer(s, { type: 'NEXT_BUS' });
-    expect(s2.busIndex).toBe(1);
+  it('correct answer + advance moves to the next question', () => {
+    const s = dispatch(
+      buildBusState(),
+      { type: 'BUS_GUESS', guess: 'black' },
+      { type: 'BUS_ADVANCE' },
+    );
+    expect(s.busStage).toBe(1);
+    expect(s.busResult).toBeNull();
+    expect(s.busRevealed).toHaveLength(1); // revealed cards stay on the table
   });
 
-  it('NEXT_BUS at index 9 transitions to gameOver', () => {
-    const s = { ...buildBusState(), busIndex: 9 };
-    const s2 = gameReducer(s, { type: 'NEXT_BUS' });
-    expect(s2.phase).toBe('gameOver');
-    expect(s2.busIndex).toBe(10);
-  });
-
-  it('reaches gameOver after BUS_CARD_COUNT steps', () => {
-    let s = buildBusState();
-    for (let i = 0; i < 10; i++) {
-      s = gameReducer(s, { type: 'NEXT_BUS' });
-    }
+  it('four correct answers in a row escape the bus (gameOver)', () => {
+    const s = dispatch(
+      buildBusState(),
+      { type: 'BUS_GUESS', guess: 'black' },
+      { type: 'BUS_ADVANCE' },
+      { type: 'BUS_GUESS', guess: 'higher' },
+      { type: 'BUS_ADVANCE' },
+      { type: 'BUS_GUESS', guess: 'inside' },
+      { type: 'BUS_ADVANCE' },
+      { type: 'BUS_GUESS', guess: 'clubs' },
+      { type: 'BUS_ADVANCE' },
+    );
     expect(s.phase).toBe('gameOver');
+    expect(s.busDrinks).toBe(0);
+  });
+
+  it('wrong answer + advance costs a drink and restarts from question 1', () => {
+    const s = dispatch(
+      buildBusState(),
+      { type: 'BUS_GUESS', guess: 'black' },
+      { type: 'BUS_ADVANCE' },
+      { type: 'BUS_GUESS', guess: 'lower' }, // 10 vs 7 → wrong
+      { type: 'BUS_ADVANCE' },
+    );
+    expect(s.phase).toBe('bus');
+    expect(s.busStage).toBe(0);
+    expect(s.busRevealed).toHaveLength(0);
+    expect(s.busDrinks).toBe(1);
+    expect(s.busCursor).toBe(2); // burnt cards are not reused
+  });
+
+  it('next attempt draws different cards after a failure', () => {
+    const failed = dispatch(
+      buildBusState(),
+      { type: 'BUS_GUESS', guess: 'red' }, // wrong on 7♠
+      { type: 'BUS_ADVANCE' },
+    );
+    const retry = gameReducer(failed, { type: 'BUS_GUESS', guess: 'red' });
+    expect(retry.busRevealed[0].id).toBe('10H'); // not 7♠ again
+  });
+
+  it('reshuffles a fresh 52 when fewer than 4 cards remain for the next attempt', () => {
+    const nearEmpty = { ...buildBusState(), busCursor: 50 };
+    const s = dispatch(
+      nearEmpty,
+      { type: 'BUS_GUESS', guess: 'red' }, // some guess; may be wrong or right
+      { type: 'BUS_ADVANCE' },
+    );
+    // Force the failure path deterministically: card 50 in our deck is black
+    // padding, so 'red' is wrong → restart triggers the reshuffle check.
+    expect(s.busDrinks).toBe(1);
+    expect(s.busDeck).toHaveLength(52);
+    expect(s.busCursor).toBe(0);
+    expect(s.busDeck).not.toBe(nearEmpty.busDeck);
   });
 });
 
@@ -990,8 +1088,9 @@ describe('PLAY_AGAIN', () => {
     );
     expect(s.hands).toEqual({});
     expect(s.pyramid).toHaveLength(0);
-    expect(s.busCards).toHaveLength(0);
+    expect(s.busDeck).toHaveLength(0);
     expect(s.busRiderId).toBeNull();
+    expect(s.busDrinks).toBe(0);
   });
 
   it('PLAY_AGAIN after START_GAME deals a different deck (reshuffled)', () => {
@@ -1051,8 +1150,9 @@ describe('RESET', () => {
     expect(s.stageResult).toBeNull();
     expect(s.hands).toEqual({});
     expect(s.pyramid).toHaveLength(0);
-    expect(s.busCards).toHaveLength(0);
+    expect(s.busDeck).toHaveLength(0);
     expect(s.busRiderId).toBeNull();
+    expect(s.busDrinks).toBe(0);
   });
 });
 

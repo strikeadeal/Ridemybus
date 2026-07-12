@@ -2,7 +2,6 @@
 
 // Types & constants (re-exported from types.ts for convenience)
 export type {
-  BusCard,
   Card,
   CardProps,
   Colour,
@@ -25,7 +24,7 @@ export type {
   SuitGuess,
 } from './types';
 export {
-  BUS_CARD_COUNT,
+  BUS_STAGE_COUNT,
   PYRAMID_ROW_SIZES,
   RANKS,
   STAGE_DRINKS,
@@ -39,7 +38,6 @@ export { buildDeck, buildPyramid, freshDeck, shuffle } from './deck';
 
 // Rules
 export {
-  busCardDrinks,
   cardColour,
   determineBusRider,
   matchingHolders,

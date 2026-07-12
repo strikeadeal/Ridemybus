@@ -1,5 +1,6 @@
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import {
+  PROTOCOL_VERSION,
   CreateRoomResponseSchema,
   JoinRoomResponseSchema,
   ServerMessageSchema,
@@ -26,7 +27,7 @@ class LoadRoomHarness {
     };
     const createdResponse = await SELF.fetch('https://rooms.test/rooms', {
       method: 'POST', headers: requestHeaders,
-      body: JSON.stringify({ protocolVersion: 1, displayName: `R${index} Player 1` }),
+      body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: `R${index} Player 1` }),
     });
     expect(createdResponse.status).toBe(201);
     const created = CreateRoomResponseSchema.parse(await createdResponse.json());
@@ -36,7 +37,7 @@ class LoadRoomHarness {
     for (let seat = 2; seat <= 6; seat += 1) {
       const joinedResponse = await SELF.fetch(`https://rooms.test/rooms/${room.roomCode}/join`, {
         method: 'POST', headers: requestHeaders,
-        body: JSON.stringify({ protocolVersion: 1, displayName: `R${index} Player ${seat}` }),
+        body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: `R${index} Player ${seat}` }),
       });
       expect(joinedResponse.status).toBe(201);
       const joined = JoinRoomResponseSchema.parse(await joinedResponse.json());
@@ -76,7 +77,7 @@ class LoadRoomHarness {
   async start() {
     const hostSocket = this.sockets[0];
     hostSocket.send(JSON.stringify({
-      type: 'command', protocolVersion: 1, clientCommandId: `start-${this.roomCode}`,
+      type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId: `start-${this.roomCode}`,
       expectedRevision: this.initialRevision, action: { type: 'start_game' },
     }));
     await this.waitUntil(() => this.latestViews.length === 6

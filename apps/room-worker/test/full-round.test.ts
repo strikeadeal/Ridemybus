@@ -1,6 +1,7 @@
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
 import { buildDeck, type Card } from '@ridemybus/game-core';
 import {
+  PROTOCOL_VERSION,
   CreateRoomResponseSchema,
   JoinRoomResponseSchema,
   ServerMessageSchema,
@@ -38,14 +39,14 @@ class SixSeatRoomHarness {
   static async create({ deck = buildDeck() }: { deck?: Card[] } = {}) {
     const harness = new SixSeatRoomHarness(deck);
     const createdResponse = await SELF.fetch('https://rooms.test/rooms', {
-      method: 'POST', headers, body: JSON.stringify({ protocolVersion: 1, displayName: 'Player 1' }),
+      method: 'POST', headers, body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: 'Player 1' }),
     });
     const created = CreateRoomResponseSchema.parse(await createdResponse.json());
     harness.roomCode = created.roomCode;
     const credentials = [{ id: created.seatId, token: created.reconnectToken }];
     for (let index = 2; index <= 6; index += 1) {
       const response = await SELF.fetch(`https://rooms.test/rooms/${created.roomCode}/join`, {
-        method: 'POST', headers, body: JSON.stringify({ protocolVersion: 1, displayName: `Player ${index}` }),
+        method: 'POST', headers, body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, displayName: `Player ${index}` }),
       });
       const joined = JoinRoomResponseSchema.parse(await response.json());
       credentials.push({ id: joined.seatId, token: joined.reconnectToken });
@@ -131,10 +132,30 @@ class SixSeatRoomHarness {
     }
   }
 
+  async setBusDeck(deck: Card[]) {
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(this.roomCode)) as DurableObjectStub<RoomObject>;
+    await runInDurableObject(stub, async (_instance, state) => {
+      const room = await state.storage.get<StoredRoom>('room:v1');
+      if (room?.game?.phase !== 'bus') throw new Error('bus state missing');
+      await state.storage.put('room:v1', { ...room, game: { ...room.game, busDeck: deck, busCursor: 0 } });
+    });
+  }
+
   async completeBus() {
-    for (let index = 0; index < 10; index += 1) {
-      await this.command(0, { type: 'flip_bus', busIndex: index });
-      await this.command(0, { type: 'next_bus', busIndex: index });
+    await this.setBusDeck(buildDeck()); // ordered: 2S, 3S, 4S, 5S, 6S, ...
+    const view = this.latestViews[0];
+    if (view.game?.phase !== 'bus') throw new Error('not in bus phase');
+    const riderId = view.game.rider.id;
+    const riderIndex = this.seats.findIndex(seat => seat.id === riderId);
+    expect(riderIndex).toBeGreaterThan(0); // the rider drives the bus, not the host
+
+    // One wrong answer: drink and restart from question 1 (burns 2S)
+    await this.command(riderIndex, { type: 'bus_guess', guess: 'red' });
+    await this.command(riderIndex, { type: 'bus_advance' });
+    // Then four straight: 3S black, 4S higher, 5S outside 3..4, 6S spades
+    for (const guess of ['black', 'higher', 'outside', 'spades'] as const) {
+      await this.command(riderIndex, { type: 'bus_guess', guess });
+      await this.command(riderIndex, { type: 'bus_advance' });
     }
   }
 
@@ -157,7 +178,7 @@ class SixSeatRoomHarness {
     const expectedRevision = this.seats[seatIndex].latest.revision;
     const clientCommandId = `cmd-${++this.commandNumber}`;
     this.seats[seatIndex].socket.send(JSON.stringify({
-      type: 'command', protocolVersion: 1, clientCommandId, expectedRevision, action,
+      type: 'command', protocolVersion: PROTOCOL_VERSION, clientCommandId, expectedRevision, action,
     }));
     await this.waitUntil(() => this.seats[seatIndex].messages.some(message =>
       message.type === 'ack' && message.clientCommandId === clientCommandId));
@@ -189,8 +210,9 @@ it('completes one authoritative six-seat round', async () => {
       revision => revision === harness.latestViews[0].revision,
     )).toBe(true);
     const authoritativeState = await harness.getAuthoritativeState();
-    expect(authoritativeState.game?.dealCursor).toBe(49);
+    expect(authoritativeState.game?.dealCursor).toBe(39); // 24 hand + 15 pyramid; bus has its own deck
     expect(authoritativeState.game?.busRiderId).not.toBeNull();
+    expect(authoritativeState.game?.busDrinks).toBe(1);
     expect(harness.latestViews.every(view => view.game?.phase === 'gameOver')).toBe(true);
     harness.expectNoPhaseOneLeaks();
   } finally { harness.close(); }

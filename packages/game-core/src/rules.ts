@@ -68,16 +68,6 @@ export function rowDrinks(row: number): number {
 }
 
 /**
- * Drinks a bus card is worth based on rank.
- * 2–10 → 0 drinks; J(11)=1, Q(12)=2, K(13)=3, A(14)=4.
- */
-export function busCardDrinks(card: Card): number {
-  const rank = card.rank as Rank;
-  if (rank <= 10) return 0;
-  return rank - 10; // J=1, Q=2, K=3, A=4
-}
-
-/**
  * Return the player ids who hold at least one card of the given rank.
  * Used for open-table highlighting when a pyramid card is flipped.
  */
@@ -92,9 +82,7 @@ export function matchingHolders(hands: Hands, rank: Rank): string[] {
  *
  * Rules (in order of priority):
  * 1. Most cards remaining in hand loses.
- * 2. Tie → compare each player's hand sorted DESCENDING; the player whose
- *    hand is lexicographically greatest (highest card wins first, then
- *    next, etc.) rides.
+ * 2. Tie → highest total rank across the hand rides.
  * 3. Still tied → earliest in seat order (position in `players` array) rides.
  *
  * Returns null if every hand is empty (or no players).
@@ -110,18 +98,17 @@ export function determineBusRider(
 
   if (candidates.length === 0) return null;
 
-  // Sort candidates: most cards first, then highest hand, then seat order
+  // Sort candidates: most cards first, then highest rank sum, then seat order
+  const rankSum = (cards: Card[]) => cards.reduce((sum, c) => sum + c.rank, 0);
   const sorted = [...candidates].sort((a, b) => {
-    const aCards = [...(hands[a.id] ?? [])].sort((x, y) => y.rank - x.rank);
-    const bCards = [...(hands[b.id] ?? [])].sort((x, y) => y.rank - x.rank);
+    const aCards = hands[a.id] ?? [];
+    const bCards = hands[b.id] ?? [];
 
     // 1. Most cards
     if (bCards.length !== aCards.length) return bCards.length - aCards.length;
 
-    // 2. Lexicographically greatest hand (descending rank)
-    for (let i = 0; i < aCards.length; i++) {
-      if (bCards[i].rank !== aCards[i].rank) return bCards[i].rank - aCards[i].rank;
-    }
+    // 2. Highest total rank
+    if (rankSum(bCards) !== rankSum(aCards)) return rankSum(bCards) - rankSum(aCards);
 
     // 3. Seat order (earlier seat loses = rides)
     return players.indexOf(a) - players.indexOf(b);
