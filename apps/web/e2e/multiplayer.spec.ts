@@ -3,7 +3,14 @@ import { devices, expect, test, type Browser, type BrowserContext, type Page } f
 async function contextWithRevisionTracking(browser: Browser, storageState?: Awaited<ReturnType<BrowserContext['storageState']>>) {
   const context = await browser.newContext({ ...devices['iPhone 15'], storageState });
   await context.addInitScript(() => {
-    (window as Window & { __roomRevision?: number }).__roomRevision = -1;
+    type RoomTestState = Window & {
+      __roomRevision?: number;
+      __roomLastCommandId?: string;
+      __roomAcknowledgements?: string[];
+    };
+    const roomTestState = window as RoomTestState;
+    roomTestState.__roomRevision = -1;
+    roomTestState.__roomAcknowledgements = [];
     const NativeWebSocket = window.WebSocket;
     class TrackedWebSocket extends NativeWebSocket {
       constructor(url: string | URL, protocols?: string | string[]) {
@@ -12,10 +19,23 @@ async function contextWithRevisionTracking(browser: Browser, storageState?: Awai
           try {
             const message = JSON.parse(String(event.data)) as { type?: string; view?: { revision?: number } };
             if (message.type === 'snapshot' && typeof message.view?.revision === 'number') {
-              (window as Window & { __roomRevision?: number }).__roomRevision = message.view.revision;
+              roomTestState.__roomRevision = message.view.revision;
+            }
+            if (message.type === 'ack' && typeof message.clientCommandId === 'string') {
+              roomTestState.__roomAcknowledgements?.push(message.clientCommandId);
             }
           } catch { /* The application owns protocol validation. */ }
         });
+      }
+
+      send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
+        try {
+          const message = JSON.parse(String(data)) as { type?: string; clientCommandId?: string };
+          if (message.type === 'command' && typeof message.clientCommandId === 'string') {
+            roomTestState.__roomLastCommandId = message.clientCommandId;
+          }
+        } catch { /* The application owns protocol validation. */ }
+        super.send(data);
       }
     }
     window.WebSocket = TrackedWebSocket;
@@ -25,6 +45,26 @@ async function contextWithRevisionTracking(browser: Browser, storageState?: Awai
 
 async function revision(page: Page) {
   return page.evaluate(() => (window as Window & { __roomRevision?: number }).__roomRevision ?? -1);
+}
+
+async function actAndWaitForRevision(page: Page, action: () => Promise<void>) {
+  const before = await revision(page);
+  const previousCommandId = await page.evaluate(() =>
+    (window as Window & { __roomLastCommandId?: string }).__roomLastCommandId ?? null);
+  await action();
+  let commandId: string | null = null;
+  await expect.poll(async () => {
+    commandId = await page.evaluate((previous) => {
+      const current = (window as Window & { __roomLastCommandId?: string }).__roomLastCommandId;
+      return current && current !== previous ? current : null;
+    }, previousCommandId);
+    return commandId !== null;
+  }).toBe(true);
+  if (!commandId) throw new Error('room command was not sent');
+  await expect.poll(() => page.evaluate((id) =>
+    (window as Window & { __roomAcknowledgements?: string[] }).__roomAcknowledgements?.includes(id) ?? false,
+  commandId)).toBe(true);
+  await expect.poll(() => revision(page)).toBeGreaterThan(before);
 }
 
 test('two iPhones pause and reconnect without leaking cards', async ({ browser }) => {
@@ -46,23 +86,23 @@ test('two iPhones pause and reconnect without leaking cards', async ({ browser }
   await bob.getByLabel('Display name').fill('Bob');
   await bob.getByRole('button', { name: 'Join room' }).click();
   await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible();
-  await alice.getByRole('button', { name: 'Start game' }).click();
+  await actAndWaitForRevision(alice, () => alice.getByRole('button', { name: 'Start game' }).click());
 
-  await alice.getByRole('button', { name: 'Start my turn' }).click();
+  await actAndWaitForRevision(alice, () => alice.getByRole('button', { name: 'Start my turn' }).click());
   const guesses = ['Red', 'Higher', 'Inside', '♠ Spades'];
   let privateCardName = '';
   for (const [stage, guess] of guesses.entries()) {
-    await alice.getByRole('button', { name: guess }).click();
+    await actAndWaitForRevision(alice, () => alice.getByRole('button', { name: guess }).click());
     const privateCard = alice.getByRole('group', { name: 'Card table' }).getByLabel(/ of (spades|hearts|diamonds|clubs)$/).last();
     await expect(privateCard).toBeVisible();
     privateCardName = await privateCard.getAttribute('aria-label') ?? '';
     if (!privateCardName) throw new Error('private card label missing');
     await expect(bob.getByLabel(privateCardName, { exact: true })).toHaveCount(0);
-    await alice.getByRole('button', { name: stage === 3 ? 'Lock in my hand' : 'Next stage' }).click();
+    await actAndWaitForRevision(alice, () => alice.getByRole('button', { name: stage === 3 ? 'Lock in my hand' : 'Next stage' }).click());
   }
 
-  await bob.getByRole('button', { name: 'Start my turn' }).click();
-  await bob.getByRole('button', { name: 'Red' }).click();
+  await actAndWaitForRevision(bob, () => bob.getByRole('button', { name: 'Start my turn' }).click());
+  await actAndWaitForRevision(bob, () => bob.getByRole('button', { name: 'Red' }).click());
   const bobPrivateCard = bob.getByRole('group', { name: 'Card table' }).getByLabel(/ of (spades|hearts|diamonds|clubs)$/).last();
   await expect(bobPrivateCard).toBeVisible();
   const bobPrivateCardName = await bobPrivateCard.getAttribute('aria-label');
@@ -110,22 +150,22 @@ test('the bus rider answers the four calls while the other player spectates', as
   await bob.getByLabel('Display name').fill('Bob');
   await bob.getByRole('button', { name: 'Join room' }).click();
   await expect(alice.getByRole('listitem').filter({ hasText: 'Bob' })).toBeVisible();
-  await alice.getByRole('button', { name: 'Start game' }).click();
+  await actAndWaitForRevision(alice, () => alice.getByRole('button', { name: 'Start game' }).click());
 
   // Phase One for both players — the guesses don't need to be right.
   for (const page of [alice, bob]) {
-    await page.getByRole('button', { name: 'Start my turn' }).click();
+    await actAndWaitForRevision(page, () => page.getByRole('button', { name: 'Start my turn' }).click());
     const guesses = ['Red', 'Higher', 'Inside', '♠ Spades'];
     for (const [stage, guess] of guesses.entries()) {
-      await page.getByRole('button', { name: guess }).click();
-      await page.getByRole('button', { name: stage === 3 ? 'Lock in my hand' : 'Next stage' }).click();
+      await actAndWaitForRevision(page, () => page.getByRole('button', { name: guess }).click());
+      await actAndWaitForRevision(page, () => page.getByRole('button', { name: stage === 3 ? 'Lock in my hand' : 'Next stage' }).click());
     }
   }
 
   // Phase Two — the host flips through all 15 pyramid cards.
   for (let card = 0; card < 15; card += 1) {
-    await alice.getByRole('button', { name: 'Flip this card' }).click();
-    await alice.getByRole('button', { name: 'Next card' }).click();
+    await actAndWaitForRevision(alice, () => alice.getByRole('button', { name: 'Flip this card' }).click());
+    await actAndWaitForRevision(alice, () => alice.getByRole('button', { name: 'Next card' }).click());
   }
 
   // Phase Three — one player rides, the other spectates.
@@ -143,7 +183,7 @@ test('the bus rider answers the four calls while the other player spectates', as
   await expect(spectatorPage.getByText(/Waiting for (Alice|Bob) to call it\./)).toBeVisible();
   await expect(spectatorPage.getByRole('button', { name: 'Red', exact: true })).toHaveCount(0);
 
-  await rider.getByRole('button', { name: 'Red', exact: true }).click();
+  await actAndWaitForRevision(rider, () => rider.getByRole('button', { name: 'Red', exact: true }).click());
   // The deck is server-shuffled, so accept either outcome and assert its flow.
   const wrongBanner = rider.getByText('Wrong — drink one. Back to question 1.');
   const correctBanner = rider.getByText('Correct.', { exact: true });
@@ -151,12 +191,12 @@ test('the bus rider answers the four calls while the other player spectates', as
 
   if (await wrongBanner.isVisible()) {
     await expect(spectatorPage.getByText('Wrong — drink one. Back to question 1.')).toBeVisible();
-    await rider.getByRole('button', { name: 'Draw again' }).click();
+    await actAndWaitForRevision(rider, () => rider.getByRole('button', { name: 'Draw again' }).click());
     await expect(rider.getByText('Drinks so far: 1')).toBeVisible();
     await expect(rider.getByRole('heading', { name: 'Red or Black' })).toBeVisible();
   } else {
     await expect(spectatorPage.getByText('Correct.', { exact: true })).toBeVisible();
-    await rider.getByRole('button', { name: 'Next question' }).click();
+    await actAndWaitForRevision(rider, () => rider.getByRole('button', { name: 'Next question' }).click());
     await expect(rider.getByRole('heading', { name: 'Higher or Lower' })).toBeVisible();
     await expect(spectatorPage.getByText(/Waiting for (Alice|Bob) to call it\./)).toBeVisible();
   }
