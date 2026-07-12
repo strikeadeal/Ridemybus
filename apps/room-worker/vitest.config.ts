@@ -7,5 +7,5 @@ export default defineConfig({
     // The published local runtime currently supports dates through 2026-07-08.
     miniflare: { compatibilityDate: '2026-07-08' },
   })],
-  test: { include: ['test/**/*.test.ts'] },
+  test: { include: ['test/**/*.test.ts'], disableConsoleIntercept: true },
 });
